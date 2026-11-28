@@ -375,6 +375,264 @@ def test_pinned_constants_tamper_guards():
     )
 
 
+# ---------------------------------------------------------------------------
+# The 04-11 enforcement pre-agreement (G-04-1 — the user's enforce-retrain:
+# a3 decision, 2026-11-28: a1 place-requires-lift + a2 grasp z-clause re-pin)
+# ---------------------------------------------------------------------------
+
+
+def _off_floor_hold_readout(z):
+    """A completed kinematic-hold readout with the cube center at height
+    ``z``: jaw closed command, cube tracking the grasp point exactly — the
+    shared pose for the 04-11 mechanism tests (the hold predicate's two
+    clauses both true; only the z-clause varies)."""
+    return _readout(
+        cube_pos=(0.0, -0.22, z),
+        grasp_point=(0.0, -0.22, z),
+        jaw_ctrl=C.GRASP_JAW_CLOSED_CTRL_MAX - 0.01,
+        approach_dist=0.001,
+    )
+
+
+def _resting_at_goal_readout():
+    """The cube resting in the place band at GOAL_POS with zero qvel — the
+    imported resting_at_goal predicate's True pose (the D-04/T-01-05 pin,
+    NEVER re-defined here; the 04-11 a1 conjunction wraps it at the place
+    gate, it does not fork it)."""
+    return _readout(cube_pos=C.GOAL_POS, cube_qvel=np.zeros(6))
+
+
+def test_04_11_a1_push_to_goal_without_lift_never_places():
+    """04-11 a1 (the G-04-1 shape is unreachable): a hand-posed
+    push-to-goal sequence — the hold predicate satisfied for the full
+    window with the cube off the floor band (grasp sets under the pinned
+    z-clause, strictly below the lift threshold), the cube then sliding to
+    rest within the place band at the goal, lift NEVER True — must end
+    with stage_place False: no place, no is_success path, no
+    TERMINAL_PLACE_BONUS. Under the pre-04-11 contract this exact shape
+    collected the +10 terminal (the frozen baseline's closed-claw push:
+    111/115 eval successes never lifted; every audited success carried
+    stage_lift false — the G-04-1 diagnosis). The place gate's
+    grasp-then-lift conjunction is the enforcement."""
+    state = stages.StageState()
+    # A completed off-floor hold: grasp sets under the pinned z-clause
+    # while the cube is strictly below the lift threshold.
+    hold_z = C.GRASP_CUBE_OFF_FLOOR_Z_M + 0.001
+    assert hold_z < C.CUBE_REST_Z_RANGE[1] + C.LIFT_MARGIN_M, (
+        "test pose sanity: the hold height must sit strictly below the "
+        "lift threshold in both the old and the re-pinned contracts"
+    )
+    stages.update(state, _readout(approach_dist=C.APPROACH_DIST_M))
+    for _ in range(C.GRASP_WINDOW_STEPS + 3):
+        stages.update(state, _off_floor_hold_readout(hold_z))
+    assert state.grasp, (
+        "the completed off-floor hold must set grasp — the z-clause "
+        "semantics are unchanged by the a1 conjunction"
+    )
+    assert not state.lift, "the cube never rose above the lift threshold"
+
+    # The push tail: the cube slides to rest at the goal — resting_at_goal
+    # True, lift still False. Place must NEVER set (the a1 conjunction:
+    # place inherits the lift flag through the one pinned predicate).
+    for step in range(20):
+        stages.update(state, _resting_at_goal_readout())
+        assert not state.place, (
+            f"place set at push-tail step {step + 1} with lift NEVER True — "
+            "the G-04-1 push shape is still reachable under the current "
+            "contract (the 04-11 a1 pre-agreement gates place on the "
+            "grasp-then-lift conjunction)"
+        )
+        assert not state.lift
+    assert state.approach and state.grasp, "approach/grasp are untouched by the conjunction"
+    assert not state.lift and not state.place
+
+
+def test_04_11_a1_place_fires_strictly_after_lift():
+    """04-11 a1 (the scripted-positive shape, hand-posed): the strict
+    approach < grasp < lift < place ordering holds and place now fires
+    STRICTLY after lift — the conjunction is visible in the flag sequence,
+    not just in the code. A resting_at_goal readout reached BEFORE the
+    lift flip (a low carry sliding into the goal band) must not place;
+    once the cube has genuinely been lifted, the same resting_at_goal
+    readout places. The scripted oracle lifts before placing, so its
+    strict order is unaffected (the 28-trajectory audit re-proves it)."""
+    state = stages.StageState()
+    hold_z = C.GRASP_CUBE_OFF_FLOOR_Z_M + 0.001
+    lift_z = C.CUBE_REST_Z_RANGE[1] + C.LIFT_MARGIN_M + 0.001
+
+    stages.update(state, _readout(approach_dist=C.APPROACH_DIST_M))      # approach
+    for _ in range(C.GRASP_WINDOW_STEPS + 3):
+        stages.update(state, _off_floor_hold_readout(hold_z))             # grasp
+    assert state.grasp and not state.lift
+
+    for _ in range(3):
+        stages.update(state, _resting_at_goal_readout())                  # pre-lift rest
+        assert not state.place, (
+            "a resting_at_goal readout BEFORE the lift flip must not set "
+            "place — the 04-11 a1 conjunction (place fires strictly after lift)"
+        )
+    assert not state.lift
+
+    stages.update(state, _readout(cube_pos=(0.0, -0.22, lift_z)))         # lift
+    assert state.lift, "the lift threshold readout must set lift"
+    assert not state.place, "lift alone (cube not at the goal) must not set place"
+
+    stages.update(state, _resting_at_goal_readout())                      # place
+    assert state.place, (
+        "after the lift flip, the resting_at_goal readout must set place — "
+        "the conjunction gates place on lift, it never forbids a genuine "
+        "grasp-lift-place sequence"
+    )
+    assert state.approach and state.grasp and state.lift and state.place
+
+
+def test_04_11_a1_conjunction_tightens_only_the_place_gate():
+    """04-11 a1 scope: the conjunction tightens ONLY the place gate — the
+    negative controls stay green unchanged (momentary sub-window contact
+    never sets grasp; a grasp-lift-drop-outside-goal episode never sets
+    place) — and the minimal G-04-1 gate holds: a resting_at_goal readout
+    with grasp True but lift False can never place (the frozen baseline's
+    push collected the terminal through exactly this shape)."""
+    # Momentary contact (the D-09a shape, hand-posed): sub-window holds
+    # broken by an open-jaw step never set grasp — the window is still the
+    # only path to the flag.
+    momentary = stages.StageState()
+    holding = _off_floor_hold_readout(C.GRASP_CUBE_OFF_FLOOR_Z_M + 0.001)
+    breaking = _readout(jaw_ctrl=0.35)
+    for _ in range(3):
+        for _ in range(C.GRASP_WINDOW_STEPS - 1):
+            stages.update(momentary, holding)
+        stages.update(momentary, breaking)
+    assert not momentary.grasp and not momentary.place
+
+    # Drop-outside-goal (the D-09c shape): grasp + lift set, cube at rest
+    # AWAY from the goal — place never sets (goal-anchored, unchanged).
+    drop = stages.StageState()
+    stages.update(drop, _readout(approach_dist=C.APPROACH_DIST_M))
+    for _ in range(C.GRASP_WINDOW_STEPS + 1):
+        stages.update(drop, _off_floor_hold_readout(C.GRASP_CUBE_OFF_FLOOR_Z_M + 0.001))
+    stages.update(drop, _readout(cube_pos=(0.0, -0.22, 0.05)))
+    far_rest = _readout(cube_pos=(0.25, -0.10, 0.0149), cube_qvel=np.zeros(6))
+    for _ in range(5):
+        stages.update(drop, far_rest)
+    assert drop.grasp and drop.lift and not drop.place
+
+    # The minimal G-04-1 gate: grasp + resting_at_goal, lift False.
+    g041 = stages.StageState()
+    stages.update(g041, _readout(approach_dist=C.APPROACH_DIST_M))
+    for _ in range(C.GRASP_WINDOW_STEPS + 1):
+        stages.update(g041, _off_floor_hold_readout(C.GRASP_CUBE_OFF_FLOOR_Z_M + 0.001))
+    assert g041.grasp and not g041.lift
+    stages.update(g041, _resting_at_goal_readout())
+    assert not g041.place, (
+        "grasp + resting_at_goal without lift must never place — the "
+        "G-04-1 gate (the push strategy's exact legal shape under the "
+        "pre-04-11 contract)"
+    )
+
+
+def test_04_11_a2_pin_band_and_tip_up_hold_rejected():
+    """04-11 a2 (the grasp z-clause re-pin): GRASP_CUBE_OFF_FLOOR_Z_M moves
+    from the 04-07 rest-band-top pin 0.017 to 0.025 — strictly above the
+    observed pushed-cube tip-up maximum (~0.023: s/sqrt(2) = 0.0212 at 45
+    degrees, replayed max 0.023) and strictly below the lift threshold
+    CUBE_REST_Z_RANGE[1] + LIFT_MARGIN_M = 0.027 — so a tipped-up pushed
+    cube can no longer satisfy the grasp completion clause (the dead band
+    [0.017, 0.027] the learned push lived in is closed from below). A
+    completed hold at tip-up height never sets grasp under the new pin; a
+    hold completing at 0.0255 does; the strict grasp-before-lift order
+    holds on the rising cube (the flag-ordering probe re-proved it on all
+    25 frozen spawns before this pin committed — the 2026-10-22 04-07
+    pattern)."""
+    # The pin and its probe-grounded band.
+    assert C.GRASP_CUBE_OFF_FLOOR_Z_M == 0.025, (
+        f"GRASP_CUBE_OFF_FLOOR_Z_M drifted to {C.GRASP_CUBE_OFF_FLOOR_Z_M!r} "
+        "— the 04-11 a2 pre-agreement re-pins 0.025 (above the tip-up "
+        "maximum, below the lift threshold)"
+    )
+    assert C.GRASP_CUBE_OFF_FLOOR_Z_M > 0.023, (
+        "the pin must sit strictly above the observed pushed-cube tip-up "
+        "maximum (~0.023) — at 0.017 a tip-up push cleared the clause"
+    )
+    assert C.GRASP_CUBE_OFF_FLOOR_Z_M < C.CUBE_REST_Z_RANGE[1] + C.LIFT_MARGIN_M, (
+        "the pin must sit strictly below the lift threshold (the "
+        "grasp-before-lift ordering guard)"
+    )
+
+    # A completed hold at tip-up height (z = 0.0212, the 45-degree edge
+    # geometry) NEVER sets grasp under the new pin — the counter still
+    # accumulates (the window contract is preserved).
+    state = stages.StageState()
+    tip_up = _off_floor_hold_readout(0.0212)
+    for step in range(20):
+        stages.update(state, tip_up)
+        assert not state.grasp, (
+            f"grasp set at tip-up step {step + 1} (z=0.0212) — a tipped-up "
+            "pushed cube must no longer satisfy the grasp completion clause "
+            "(the G-04-1 mechanism, the 04-11 a2 re-pin)"
+        )
+    assert state.grasp_hold_counter >= 20, (
+        "the counter still accumulates during the tip-up hold (the "
+        "multi-step window contract is preserved by the re-pin)"
+    )
+
+    # A hold completing at 0.0255 — inside the new band, still strictly
+    # below the lift threshold — DOES set grasp: the clause stays
+    # satisfiable by a genuine low carry.
+    low_carry = stages.StageState()
+    for _ in range(C.GRASP_WINDOW_STEPS):
+        stages.update(low_carry, _off_floor_hold_readout(0.0255))
+    assert low_carry.grasp, "a hold completing inside the re-pinned band must set grasp"
+    assert not low_carry.lift, "0.0255 is strictly below the lift threshold"
+
+    # Strict order on the rising cube: grasp completes while the cube
+    # rises through the new band, BEFORE the 0.027 lift threshold — the
+    # strict flag ordering the scripted positive and the audit rely on.
+    rising = stages.StageState()
+    stages.update(rising, _readout(approach_dist=C.APPROACH_DIST_M))
+    for _ in range(C.GRASP_WINDOW_STEPS):
+        stages.update(rising, _off_floor_hold_readout(0.0255))
+    assert rising.grasp and not rising.lift, (
+        "grasp must complete before the lift threshold on the rising cube"
+    )
+    stages.update(
+        rising,
+        _readout(cube_pos=(0.0, -0.22, C.CUBE_REST_Z_RANGE[1] + C.LIFT_MARGIN_M + 0.001)),
+    )
+    assert rising.lift
+
+
+def test_04_11_a2_validation_rejects_pin_at_or_above_lift_threshold(monkeypatch):
+    """04-11 a2 (the fail-loud ordering guard): _validate_constants gains
+    the upper bound — GRASP_CUBE_OFF_FLOOR_Z_M must be STRICTLY below the
+    lift threshold CUBE_REST_Z_RANGE[1] + LIFT_MARGIN_M. A pin at or above
+    it would let a readout set lift before or with grasp, breaking the
+    strict flag ordering the scripted positive, the audit, and the a1
+    conjunction all rely on — so the module refuses to import, naming the
+    violated constant and the grasp-before-lift ordering guard (threat
+    T-02-02, extended by the 04-11 pre-agreement)."""
+    lift_threshold = C.CUBE_REST_Z_RANGE[1] + C.LIFT_MARGIN_M
+    # At the threshold: falsified — the clause is strictly-below.
+    monkeypatch.setattr(C, "GRASP_CUBE_OFF_FLOOR_Z_M", lift_threshold)
+    with pytest.raises(ValueError, match="GRASP_CUBE_OFF_FLOOR_Z_M"):
+        stages._validate_constants()
+    monkeypatch.undo()
+
+    # Above the threshold: falsified.
+    monkeypatch.setattr(C, "GRASP_CUBE_OFF_FLOOR_Z_M", lift_threshold + 0.001)
+    with pytest.raises(ValueError, match="GRASP_CUBE_OFF_FLOOR_Z_M"):
+        stages._validate_constants()
+    monkeypatch.undo()
+
+    # Just below the threshold: valid.
+    monkeypatch.setattr(C, "GRASP_CUBE_OFF_FLOOR_Z_M", lift_threshold - 0.001)
+    stages._validate_constants()
+    monkeypatch.undo()
+
+    # The committed pin passes silently.
+    stages._validate_constants()
+
+
 def test_validation_rejects_invalid_constants(monkeypatch):
     """Threat T-02-02: re-running module validation with any pinned constant
     monkeypatched invalid raises ValueError NAMING the violated constant."""

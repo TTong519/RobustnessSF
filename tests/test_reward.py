@@ -226,6 +226,64 @@ def test_04_09_hover_guard_margin():
 
 
 # ---------------------------------------------------------------------------
+# The 04-11 enforcement pre-agreement pin rows (G-04-1, a3 = a1 + a2)
+# ---------------------------------------------------------------------------
+
+
+def test_04_11_a2_reward_pin_rows():
+    """04-11 a2 reward-side pin rows: the re-pinned grasp z-clause
+    (GRASP_CUBE_OFF_FLOOR_Z_M 0.017 -> 0.025 — the G-04-1 enforcement
+    pre-agreement, the user's enforce-retrain: a3 decision, 2026-11-28)
+    is the ONLY constant value this pre-agreement touches. The a1 half
+    (the place gate's grasp-then-lift conjunction, stages.py) changes NO
+    reward constant at all — is_success, termination, and
+    TERMINAL_PLACE_BONUS all inherit through the env's single place flag.
+    Every reward constant stays byte-identical here (STAGE_POTENTIALS,
+    APPROACH_W, APPROACH_POTENTIAL_SCALE_M, TERMINAL_PLACE_BONUS,
+    TIME_PENALTY, REWARD_GAMMA, the audit fractions), the 04-06
+    window/tolerance pins stay frozen, and the new pin sits strictly above
+    the observed pushed-cube tip-up maximum (~0.023) and strictly below
+    the lift threshold (0.027) — so the 2.5/6.0 audit-bound derivation is
+    unchanged because NONE of its inputs moved."""
+    # The re-pinned clause and its probe-grounded band.
+    assert C.GRASP_CUBE_OFF_FLOOR_Z_M == 0.025, (
+        f"GRASP_CUBE_OFF_FLOOR_Z_M drifted to {C.GRASP_CUBE_OFF_FLOOR_Z_M!r} "
+        "— the 04-11 a2 pre-agreement re-pins 0.025"
+    )
+    assert C.GRASP_CUBE_OFF_FLOOR_Z_M > 0.023, (
+        "strictly above the observed tip-up maximum — the G-04-1 dead band"
+    )
+    assert C.GRASP_CUBE_OFF_FLOOR_Z_M < C.CUBE_REST_Z_RANGE[1] + C.LIFT_MARGIN_M, (
+        "strictly below the lift threshold — the grasp-before-lift ordering"
+    )
+
+    # Frozen through the 04-11 change (the mechanism edit touches no
+    # reward constant):
+    assert C.STAGE_POTENTIALS == (0.0, 0.15, 0.35, 0.60, 1.0)
+    assert C.APPROACH_W == 0.15
+    assert C.APPROACH_POTENTIAL_SCALE_M == 0.10
+    assert C.TERMINAL_PLACE_BONUS == 10.0
+    assert C.TIME_PENALTY == 0.01
+    assert C.REWARD_GAMMA == 0.99
+    assert C.FULL_FLAGS_NO_PLACE_MAX_FRACTION == 0.2
+    assert C.AUDIT_DENSE_FRACTION == 0.01
+    # The frozen 04-06 window/tolerance pins:
+    assert C.GRASP_WINDOW_STEPS == 2
+    assert C.GRASP_TRACK_TOL_M == 0.05
+    assert C.GRASP_JAW_CLOSED_CTRL_MAX == 0.20
+
+    # The 2.5/6.0 audit-bound derivation inputs are unchanged, so the
+    # bounds survive by arithmetic (the in-test derivation in
+    # tests/test_train_gate.py re-rolls them): the strengthened sub-term
+    # ceiling row still holds.
+    dense_ceiling = C.FULL_FLAGS_NO_PLACE_MAX_FRACTION * C.TERMINAL_PLACE_BONUS
+    assert max(C.STAGE_POTENTIALS) + C.APPROACH_W < dense_ceiling, (
+        "max(STAGE_POTENTIALS) + APPROACH_W must stay below the dense "
+        "ceiling — the 04-09 sub-term-ceiling row, unchanged by 04-11"
+    )
+
+
+# ---------------------------------------------------------------------------
 # Fail-loudly validation (threat T-02-02)
 # ---------------------------------------------------------------------------
 
