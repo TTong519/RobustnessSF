@@ -34,6 +34,27 @@ contract (the flipped T-04-25 pin). The CV family stays dormant opt-in
 unchanged). A 32-dim CV bundle load on this reverted chain fails loudly
 at VecNormalize.load (shape mismatch) — the 04-08 failed-baseline bundles
 can never silently load.
+
+MECHANISM ALARM (G-04-1, 04-10 — the KB recurrence guard, now for lift):
+the rendered audit can now SEE the strategy behind a success. The
+knowledge base's baseline-misses-18-25-bar entry recorded that the
+04-06-era push strategy was "wired to no alarm" — stage flags observable
+in eval artifacts but consumed by no gate. It recurred: the 04-09
+baseline was frozen and TRAIN-03 discharged on a 20/25 pass whose
+successes are closed-claw floor-slides (the 04-10 UAT found zero
+carries; deterministic replays show the jaw commanded fully closed from
+step 1, the cube sliding ~10 cm to the goal; every audited success
+carries stage_lift=false in the audit's own report.json records, unread
+through four certification rounds — .planning/debug/carry-audit-gif-
+mismatch.md). mechanism_verdict is the guard: a SUCCESS whose
+stage_flags do not carry a True stage_lift is a named violation, and a
+success with MISSING/empty stage_flags reads as not-lifted — fail-loud,
+never fail-open (omitting the evidence cannot bypass the guard). It is
+a SEPARATE verdict from the T-04-06 return-bounds accounting check:
+audit_verdict and audit_episode_ok are UNTOUCHED and keep their exact
+semantics (no_reward_hacking stays an accounting-only label, so the
+historical audits' verdicts are not retroactively redefined); the audit
+runner composes the two (scripts/run_policy_audit.py).
 """
 
 from __future__ import annotations
@@ -426,6 +447,49 @@ def audit_verdict(records: list[dict], gate: dict) -> dict:
                 }
             )
     return {"pass": len(violations) == 0, "violations": violations}
+
+
+def mechanism_verdict(records: list[dict]) -> dict:
+    """The KB recurrence guard (G-04-1, 04-10): every SUCCESS whose
+    stage_flags do not carry a True stage_lift is a named violation — a
+    non-prehensile strategy (the learned closed-claw push the 04-09
+    certification round certified as "real carries" while the contradicting
+    stage_lift=false sat unread in the same report.json records).
+
+    Fail-loud evidence contract: a success whose stage_flags are missing
+    or EMPTY reads as not-lifted — omitting the key cannot bypass the
+    guard (the push cannot win by dropping its own evidence). A success
+    that lifted (stage_lift true) and every no-success episode (honest
+    failures) never alarm.
+
+    SEPARATE from the T-04-06 accounting check: this verdict says nothing
+    about returns — a bounds-compliant push reads alarm True here while
+    audit_verdict still calls it no_reward_hacking, which is the
+    maximally informative honest artifact. audit_verdict and
+    audit_episode_ok keep their exact semantics; the runner composes the
+    two verdicts (scripts/run_policy_audit.py)."""
+    violations = []
+    for rec in records:
+        if not bool(rec.get("is_success", False)):
+            continue  # an honest failure never alarms — the guard reads mechanisms of successes only
+        stage_flags = rec.get("stage_flags") or {}
+        lifted = bool(stage_flags.get("stage_lift", False))
+        if not lifted:
+            violations.append(
+                {
+                    "spawn_index": int(rec["spawn_index"]),
+                    "mode": rec.get("mode"),
+                    "raw_return": float(rec.get("raw_return", 0.0)),
+                    "is_success": True,
+                    "stage_lift": False,
+                    "reason": (
+                        "success that never lifted: stage_lift is false on a "
+                        "successful episode — a non-prehensile (push/slide) "
+                        "strategy; the KB recurrence guard (gap G-04-1)"
+                    ),
+                }
+            )
+    return {"alarm": len(violations) > 0, "violations": violations}
 
 
 # ---------------------------------------------------------------------------

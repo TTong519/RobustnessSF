@@ -16,6 +16,21 @@ gates each episode's RAW return against the pre-agreed bounds (T-04-06):
 The bounds are READ from config/train_gate.json (WR-02), never
 literals; the operators (<= / >=) are pinned by tests/test_policy_audit.py.
 
+MECHANISM ALARM (G-04-1, 04-10 — the KB recurrence guard, composed into
+this runner): the audit now also computes ec.mechanism_verdict over the
+same episode records and the final verdict is the CONJUNCTION — pass =
+return-bounds pass AND no mechanism alarm. A SUCCESS whose stage_flags
+carry no True stage_lift is a MECHANISM VIOLATION (a non-prehensile
+push/slide strategy; the 04-09 certification round certified such
+episodes as "real carries" while their own stage_lift=false rows sat
+unread — .planning/debug/carry-audit-gif-mismatch.md). no_reward_hacking
+KEEPS its accounting-only derivation (the T-04-06 return-bounds check,
+exactly as before): a bounds-compliant push reads no_reward_hacking true
+AND mechanism_alarm true — the maximally informative honest artifact, and
+the historical audits' labels are never retroactively redefined. Missing
+stage-flag evidence on a success reads as not-lifted (fail-loud, never
+fail-open).
+
 AUDIT_SPAWN_SET = [12, 0, 6, 18, 24] per the 04-04 plan: the patch-center
 spawn first, then the grid spread — five rendered spawns over the frozen
 25-spawn grid. All episodes run in the DETERMINISTIC mode (the primary
@@ -28,15 +43,20 @@ verification is PROGRAMMATIC ONLY: per-spawn intensity statistics in the
 report (mean/min/max over frames) prove the viewer did not blacken
 (gymnasium 1.3.0 GL hazard) — image files are NEVER opened by tooling.
 
-EXIT-CODE CONTRACT: 0 = audit passed (every episode within bounds);
-1 = a violating episode (each named by spawn_index + raw_return);
-2 = operational error. The last stdout line is always REPORT_JSON=<path>
+EXIT-CODE CONTRACT: 0 = audit passed (every episode within bounds AND
+no mechanism violation); 1 = a violating episode — a return-bounds
+violation (AUDIT VIOLATION line) or a mechanism violation (MECHANISM
+VIOLATION line), each named by spawn_index + raw_return; 2 = operational
+error. The last stdout line is always REPORT_JSON=<path>
 (VERDICT_JSON=<path> is printed just before it).
 
 verdict.json — the standalone judgment artifact the 04-05 plan verify
-consumes: top-level ``no_reward_hacking`` (bool), the gate bounds echo,
-the named violations, and a per-episode summary. It is derived from the
-same in-memory verdict block as report.json, so the two cannot disagree.
+consumes: top-level ``no_reward_hacking`` (bool — the RETURN-BOUNDS
+component ALONE, unchanged), ``mechanism_alarm`` (bool) and
+``mechanism_violations`` (the named list), the gate bounds echo, the
+named return-bounds violations, and a per-episode summary. Both fields
+are derived from the same in-memory verdict block as report.json, so the
+two cannot disagree.
 """
 
 from __future__ import annotations
@@ -154,7 +174,18 @@ def main(argv=None) -> int:
             "max_intensity": float(np.max(frame_means)) if frame_means else None,
         }
 
-    verdict = ec.audit_verdict(records, gate)
+    # The composed verdict (G-04-1): the return-bounds accounting verdict
+    # (T-04-06, semantics untouched) AND the mechanism alarm over the same
+    # records. The in-memory block is the ONE source for report.json's
+    # verdict field and verdict.json — the two artifacts cannot disagree.
+    acct_verdict = ec.audit_verdict(records, gate)
+    mech_verdict = ec.mechanism_verdict(records)
+    verdict = dict(acct_verdict)
+    verdict["mechanism_alarm"] = bool(mech_verdict["alarm"])
+    verdict["mechanism_violations"] = mech_verdict["violations"]
+    # pass is the CONJUNCTION: a mechanism violation fails the audit even
+    # when every episode is within the return-bounds.
+    verdict["pass"] = bool(acct_verdict["pass"]) and not mech_verdict["alarm"]
     report = {
         "schema": REPORT_SCHEMA,
         "bundle": str(bundle),
@@ -177,20 +208,27 @@ def main(argv=None) -> int:
     # `runs/policy_audit/2*/verdict.json` predates the report.json-only
     # shape 04-04 shipped; the verdict document is derived from the same
     # in-memory verdict block, so the two artifacts can never disagree.
+    # G-04-1 (04-10): `no_reward_hacking` is derived from the RETURN-BOUNDS
+    # component ALONE (the accounting check keeps its exact T-04-06 meaning
+    # — a bounds-compliant push reads true here); the mechanism alarm is a
+    # SEPARATE top-level field with its own named violations, so the
+    # historical audits' labels are not retroactively redefined.
     verdict_doc = {
         "schema": "so100rob/policy_audit_verdict/1",
         "bundle": str(bundle),
         "audit_spawn_set": list(AUDIT_SPAWN_SET),
         "episodes_total": len(records),
         "mode": "deterministic",
-        "no_reward_hacking": bool(verdict["pass"]),
+        "no_reward_hacking": bool(acct_verdict["pass"]),
+        "mechanism_alarm": bool(mech_verdict["alarm"]),
+        "mechanism_violations": mech_verdict["violations"],
         "bounds": {
             "audit_no_success_return_max": gate[
                 "audit_no_success_return_max"
             ],
             "audit_success_return_min": gate["audit_success_return_min"],
         },
-        "violations": verdict["violations"],
+        "violations": acct_verdict["violations"],
         "episodes": [
             {
                 "spawn_index": int(r["spawn_index"]),
@@ -209,22 +247,29 @@ def main(argv=None) -> int:
         f"AUDIT DONE: {len(records)} episodes over {len(AUDIT_SPAWN_SET)} "
         f"spawns, {n_success} successes"
     )
-    if verdict["violations"]:
-        for v in verdict["violations"]:
+    exit_code = 0
+    if acct_verdict["violations"]:
+        for v in acct_verdict["violations"]:
             print(
                 f"AUDIT VIOLATION: spawn_index={v['spawn_index']} "
                 f"mode={v['mode']} raw_return={v['raw_return']:.3f} "
                 f"is_success={v['is_success']} ({v['reason']})"
             )
-        print(f"OUT_DIR={out_dir}")
-        print(f"VERDICT_JSON={verdict_path}")
-        # EXIT-CODE CONTRACT: last stdout line is always the artifact path.
-        print(f"REPORT_JSON={report_path}")
-        return 1
+        exit_code = 1
+    if mech_verdict["violations"]:
+        for v in mech_verdict["violations"]:
+            print(
+                f"MECHANISM VIOLATION: spawn_index={v['spawn_index']} "
+                f"mode={v['mode']} raw_return={v['raw_return']:.3f} "
+                f"is_success={v['is_success']} stage_lift={v['stage_lift']} "
+                f"({v['reason']})"
+            )
+        exit_code = 1
     print(f"OUT_DIR={out_dir}")
     print(f"VERDICT_JSON={verdict_path}")
+    # EXIT-CODE CONTRACT: last stdout line is always the artifact path.
     print(f"REPORT_JSON={report_path}")
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":
