@@ -226,38 +226,43 @@ def test_04_09_hover_guard_margin():
 
 
 # ---------------------------------------------------------------------------
-# The 04-11 enforcement pre-agreement pin rows (G-04-1, a3 = a1 + a2)
+# The 04-11 enforcement pre-agreement pin rows (G-04-1 — a1-ONLY after the
+# a2 falsification: the user answered enforce-retrain: a3 on 2026-11-28;
+# the mandated 25-spawn flag-ordering probe then FALSIFIED the a2 half
+# (the band (0.023, 0.027) is empty — .planning/debug/g-04-1-a2-band-
+# falsification.md), and the user's recorded follow-up decision is a1
+# alone: the place-gate conjunction changes NO constant at all)
 # ---------------------------------------------------------------------------
 
 
-def test_04_11_a2_reward_pin_rows():
-    """04-11 a2 reward-side pin rows: the re-pinned grasp z-clause
-    (GRASP_CUBE_OFF_FLOOR_Z_M 0.017 -> 0.025 — the G-04-1 enforcement
-    pre-agreement, the user's enforce-retrain: a3 decision, 2026-11-28)
-    is the ONLY constant value this pre-agreement touches. The a1 half
-    (the place gate's grasp-then-lift conjunction, stages.py) changes NO
-    reward constant at all — is_success, termination, and
-    TERMINAL_PLACE_BONUS all inherit through the env's single place flag.
-    Every reward constant stays byte-identical here (STAGE_POTENTIALS,
-    APPROACH_W, APPROACH_POTENTIAL_SCALE_M, TERMINAL_PLACE_BONUS,
-    TIME_PENALTY, REWARD_GAMMA, the audit fractions), the 04-06
-    window/tolerance pins stay frozen, and the new pin sits strictly above
-    the observed pushed-cube tip-up maximum (~0.023) and strictly below
-    the lift threshold (0.027) — so the 2.5/6.0 audit-bound derivation is
-    unchanged because NONE of its inputs moved."""
-    # The re-pinned clause and its probe-grounded band.
-    assert C.GRASP_CUBE_OFF_FLOOR_Z_M == 0.025, (
+def test_04_11_a1_only_reward_pin_rows():
+    """04-11 a1-only reward-side pin rows (the a2 rows INVERTED from the
+    RED commit da87616's falsified-candidate shape): the enforcement
+    pre-agreement as recorded touches ZERO constant values — the a1
+    mechanism is the stage machine's place-gate grasp-then-lift
+    conjunction (src/so100rob/stages.py), and is_success, termination,
+    and TERMINAL_PLACE_BONUS all inherit through the env's single place
+    flag, so NO reward constant moves. GRASP_CUBE_OFF_FLOOR_Z_M STAYS at
+    the 04-07 pin 0.017: the a2 re-pin was falsified by the mandated
+    probe (2026-11-28, all 25 frozen spawns — the scripted lift's first
+    control step rises ~9.3-11.1 mm, crossing the whole 4 mm band
+    inside one step, so grasp-before-lift is structurally unsatisfiable
+    for ANY pin in (0.023, 0.027); the full 0.1 mm grid scan found no
+    viable candidate; record: .planning/debug/g-04-1-a2-band-
+    falsification.md). KNOWN LIMITATION, recorded here: a tip-up push
+    (z up to ~0.023) still clears the 0.017 pin, so the dense
+    grasp-rung potential remains push-reachable — only the success path
+    is closed (no lift -> no place -> no terminal bonus). Every reward
+    constant stays byte-identical, so the 2.5/6.0 audit-bound derivation
+    is unchanged because NONE of its inputs moved."""
+    # The z-clause pin stands at its 04-07 value — the a2 re-pin did NOT
+    # land (falsified by the probe; the a1-only decision, 2026-11-28).
+    assert C.GRASP_CUBE_OFF_FLOOR_Z_M == C.CUBE_REST_Z_RANGE[1] == 0.017, (
         f"GRASP_CUBE_OFF_FLOOR_Z_M drifted to {C.GRASP_CUBE_OFF_FLOOR_Z_M!r} "
-        "— the 04-11 a2 pre-agreement re-pins 0.025"
-    )
-    assert C.GRASP_CUBE_OFF_FLOOR_Z_M > 0.023, (
-        "strictly above the observed tip-up maximum — the G-04-1 dead band"
-    )
-    assert C.GRASP_CUBE_OFF_FLOOR_Z_M < C.CUBE_REST_Z_RANGE[1] + C.LIFT_MARGIN_M, (
-        "strictly below the lift threshold — the grasp-before-lift ordering"
+        "— the a1-only pre-agreement leaves the 04-07 pin unchanged"
     )
 
-    # Frozen through the 04-11 change (the mechanism edit touches no
+    # Frozen through the 04-11 change (the a1 mechanism edit touches no
     # reward constant):
     assert C.STAGE_POTENTIALS == (0.0, 0.15, 0.35, 0.60, 1.0)
     assert C.APPROACH_W == 0.15

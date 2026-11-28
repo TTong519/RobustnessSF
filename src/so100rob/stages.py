@@ -20,11 +20,29 @@ Stage semantics (Phase 2 CONTEXT decisions):
     floor"). A hold break resets the counter, so momentary contact can
     never satisfy the window (success criterion 2); a closed-jaw push
     (cube in the rest band throughout) accumulates the counter but can
-    never satisfy the z-clause, so the flag operationally distinguishes
-    carry from push.
+    never satisfy the z-clause. HONEST LIMITATION (04-11, G-04-1): the
+    z-clause distinguishes carry from a FLOOR-BAND push only — a pushed
+    cube tipping onto its edge (z up to ~0.023, the s/sqrt(2) tip-up
+    geometry) still clears the 0.017 pin and can set the grasp FLAG, so
+    the dense grasp-rung potential remains push-reachable. The a2
+    re-pin that would have closed this was FALSIFIED by the mandated
+    probe (2026-11-28: the band (0.023, 0.027) is empty — the scripted
+    lift's first control step rises ~9.3-11.1 mm, crossing the whole
+    band inside one step, so grasp-before-lift is structurally
+    unsatisfiable for ANY pin in the band; record:
+    .planning/debug/g-04-1-a2-band-falsification.md). What forbids
+    non-prehensile SUCCESS is the 04-11 a1 place-gate conjunction
+    (no lift -> no place -> no terminal bonus, no is_success), plus the
+    04-10 mechanism alarm guarding every rendered audit.
   * lift (D-03): cube z above the CUBE_REST_Z_RANGE top plus LIFT_MARGIN_M.
-  * place (D-03/T-01-05): the pinned predicate ``resting_at_goal`` from
-    so100rob.scripted_policy, IMPORTED — never re-defined locally.
+  * place (D-03/T-01-05, 04-11 a1): the pinned predicate
+    ``resting_at_goal`` from so100rob.scripted_policy, IMPORTED — never
+    re-defined locally — CONJOINED with the lift flag: place sets only
+    when lift is already True AND resting_at_goal holds (the G-04-1
+    enforcement pre-agreement — a strategy that never lifts the cube can
+    never place, never terminate, never collect TERMINAL_PLACE_BONUS).
+    is_success, terminated, and the terminal bonus all inherit through
+    the env's single place flag.
 
 Flags are monotone within an episode (D-04): once True, never un-set.
 """
@@ -131,6 +149,13 @@ def update(state: StageState, sim: SimReadout) -> None:
     probe). A closed-jaw at-rest hold (push) accumulates but never sets the
     flag; the z-clause ANDs on top of the completed window and never ORs
     around it (the ENV-05 momentary-contact contract).
+
+    04-11 a1 (G-04-1 enforcement): the place branch CONJOINS the lift
+    flag with the imported resting_at_goal — place fires strictly after
+    lift (the scripted oracle lifts before placing, so its strict
+    approach < grasp < lift < place ordering is unaffected; a lift-free
+    success is structurally unreachable — no place, no is_success, no
+    TERMINAL_PLACE_BONUS, no termination).
     """
     if not state.approach:
         state.approach = sim.approach_dist_m <= C.APPROACH_DIST_M
@@ -152,7 +177,17 @@ def update(state: StageState, sim: SimReadout) -> None:
         )
 
     if not state.place:
-        state.place = resting_at_goal(sim.cube_pos, sim.cube_qvel)
+        # 04-11 a1 (the G-04-1 enforcement pre-agreement): place sets only
+        # when the lift flag is already True AND the imported
+        # resting_at_goal holds — ONE predicate, ONE definition. The
+        # grasp-then-lift conjunction makes non-prehensile success
+        # structurally unreachable: any strategy that never lifts the
+        # cube above the lift threshold can never place, so is_success,
+        # terminated, and TERMINAL_PLACE_BONUS (all inherited through
+        # the env's single place flag, T-01-05) are closed to the push.
+        # resting_at_goal is never re-defined here — the conjunction
+        # wraps the imported predicate at the gate, it does not fork it.
+        state.place = state.lift and resting_at_goal(sim.cube_pos, sim.cube_qvel)
 
 
 def stage_index(state: StageState) -> int:
