@@ -1,10 +1,60 @@
 # BASELINE — the frozen reference point (Phase 4, TRAIN-01 + TRAIN-03)
 
-**Status: FROZEN (D-03 outcome (b), 2026-10-27).** This is the single
-trusted reference point every Phase 5-7 degradation and recovery number
-is measured against. The bundle below is the sole baseline candidate
-(D-05 final-step selection): re-picking it after seeing Phase 5 results
-invalidates the comparison.
+**Status: FROZEN (D-03 outcome (b), 2026-10-27) — under mechanism review
+since 2026-11-28 (gap G-04-1); the enforce-vs-accept decision is plan
+04-11's blocking checkpoint.** This is the single trusted reference point
+every Phase 5-7 degradation and recovery number is measured against. The
+bundle below is the sole baseline candidate (D-05 final-step selection):
+re-picking it after seeing Phase 5 results invalidates the comparison.
+
+## MECHANISM CORRECTION (2026-11-28, gap G-04-1)
+
+**The frozen baseline's TRAIN-03 pass is a push-strategy pass against the
+experiment's pick-and-place intent.** The end-of-phase UAT review (the
+manual half TRAIN-03 had carried, executed 2026-11-27/28) returned an
+issue — verbatim user report: *"none of the 04-09 sets have carries, they
+all appear to use the claw to push instead of opening it and grabbing."*
+The debug session (`.planning/debug/carry-audit-gif-mismatch.md`)
+confirmed it at actuator-command level with exact deterministic replays:
+the learned policy commands the jaw fully closed from step 1 and slides
+the cube ~10 cm to the goal along the floor; a pushed cube tipping onto
+its edge (z 0.018-0.023, the s/sqrt(2) tip-up geometry) clears the 04-07
+z-clause's 0.017 pin so stage_grasp fires mid-shove, while stage_lift
+(z > 0.027) never fires.
+
+The numbers, all read from the frozen artifacts (2026-11-28):
+**111/115 eval successes never lift (57/60 deterministic; 15 of those
+never even set the grasp flag — pure place-via-push)**
+(`runs/eval/20261027T032735Z/episodes.jsonl`, 150 records); **every
+audited success in both 04-09 audit sets carries stage_lift false in the
+audit's own records** (`runs/policy_audit/20261027T032838Z/report.json`,
+`runs/policy_audit/20261027T000047Z/report.json`).
+
+**The "real carries" claims are RETRACTED.** Their origin is
+`04-07-SUMMARY.md:47` — "returns under a predicate a push cannot game" —
+an inference, never visually verified, that propagated through four
+certification rounds while the contradicting stage_lift=false rows sat
+unread in the same report.json records. The return-bounds audit gate was
+green and was always green (the push collects the +10 terminal bonus
+legitimately under the pinned reward); the failure was the certification
+chain's blindness, not flag bookkeeping.
+
+**The audit certification is upgraded as of this correction:** the
+rendered audit now fails a success that never lifted — the mechanism
+alarm (the knowledge base's "stage flag wired to no alarm" recurrence
+guard, now implemented; `scripts/_eval_chain.py::mechanism_verdict`,
+composed into `scripts/run_policy_audit.py`). The frozen bundle's honest
+re-audit under the upgraded gate is
+`runs/policy_audit/20261128T204416Z/`: `no_reward_hacking: true` with
+return-bounds violations [] (the accounting is consistent) AND
+`mechanism_alarm: true` naming all four audited push-successes (spawns
+12/0/6/18) — the verdict that would have refused the freeze, now on disk.
+
+**Whether this bundle remains the experiment's reference point is the
+user's PENDING decision** — the enforce-vs-accept fork is plan 04-11's
+blocking checkpoint. This correction changes no number: the bundle path,
+the 20/25 deterministic rate, the reward and observation contracts, and
+the reproduction commands stand exactly as recorded below.
 
 ## The baseline bundle
 
@@ -105,12 +155,20 @@ invalidates the comparison.
   {0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 16, 17, 18, 19, 20, 21,
   23}; missed: {3, 11, 15, 22, 24}.
 - **Stochastic (reported alongside, D-02): 21/25 (0.84).**
-- **Rendered audit (no reward hacking):**
+- **Rendered audit (no reward hacking — accounting only):**
   `runs/policy_audit/20261027T032838Z/verdict.json` —
-  `no_reward_hacking: true`, violations [] — 4/5 rendered carries
+  `no_reward_hacking: true`, violations [] — 4/5 rendered successes
   (spawns 12/0/6/18 at +9.62…+10.02, short success GIFs of 37-66
   frames; spawn 24 a −2.31 no-progress failure), bounds 2.5/6.0 read
-  from the gate. 4x upscaled GIFs under `frames/`.
+  from the gate. 4x upscaled GIFs under `frames/`. **Corrected
+  2026-11-28 (G-04-1): the four rendered successes are closed-claw
+  pushes, not carries — stage_lift false on all four in the audit's own
+  records, confirmed by the deterministic replays and the human UAT
+  review. The re-audit under the mechanism alarm
+  (`runs/policy_audit/20261128T204416Z/`) keeps the accounting green
+  (no_reward_hacking true, violations []) and fires the alarm on all
+  four (mechanism_alarm true, mechanism_violations naming spawns
+  12/0/6/18).**
 - **Reward-structure audit:** 28/28 trajectories green on the new
   constants (`runs/reward_audit/20261026T223409Z/report.json` — the
   telescoping identity, the constant-window dense bound, the
@@ -119,15 +177,24 @@ invalidates the comparison.
 
 ## Human visual confirmation
 
-**Carried pending** — the rendered audit GIFs (the two new 04-09 sets
-`runs/policy_audit/20261027T000047Z/frames/` and
-`runs/policy_audit/20261027T032838Z/frames/`, plus the six carried
-04-06/04-07/04-08 sets) await the end-of-phase human review; the record
-lives in
+**EXECUTED 2026-11-27/28 via the end-of-phase UAT (Test 1) — result:
+issue (gap G-04-1).** The user directly watched the two 04-09 GIF sets
+(`runs/policy_audit/20261027T000047Z/frames/` and
+`runs/policy_audit/20261027T032838Z/frames/`) and reported zero carries —
+verbatim: *"none of the 04-09 sets have carries, they all appear to use
+the claw to push instead of opening it and grabbing."* The six older
+carried sets (04-06/04-07/04-08) are resolved by their own stage records
+plus the debug session's exact deterministic replays: every audited
+success in the carried sets has stage_lift false except 04-08-retry
+spawn 24 (`runs/policy_audit/20261024T120803Z`), whose single lift=true
+episode was never frame-verified and stays uncharacterized. The
+observation is recorded in
 `.planning/phases/04-baseline-training/04-VALIDATION.md` (the
-`04-09 observation record:` line). The NUMERIC gates above are green
-regardless; the visual review confirms the stage flags visibly match the
-reward narrative (real carries, no pushing) on the judged bundle.
+`04-10 observation record:` line); the diagnosis and replay ground truth
+are in `.planning/debug/carry-audit-gif-mismatch.md`. The NUMERIC gates
+above are green — but the visual review they were waiting for did NOT
+confirm the carry narrative; it overturned it (see the MECHANISM
+CORRECTION banner above).
 
 ## Reproduction
 
@@ -169,8 +236,14 @@ the four-artifact bundle (checkpoint + normalization stats + config +
 seed) with the bitwise reload proof, as required.
 **TRAIN-03** — baseline reached the pre-agreed success threshold
 (20/25 deterministic >= 18/25 held), verified by a rendered reward audit
-that rules out reward hacking (4/5 rendered carries at +9.62…+10.02,
-`no_reward_hacking: true`).
+that rules out reward hacking (`no_reward_hacking: true`, bounds 2.5/6.0
+— the accounting check). **Corrected 2026-11-28 (G-04-1): the four
+rendered successes at +9.62…+10.02 are closed-claw pushes, not carries**
+(stage_lift false on all four in the audit's own records); the mechanism
+alarm's re-audit verdict (`runs/policy_audit/20261128T204416Z/`) keeps
+the accounting green and fires the alarm — whether this discharge stands
+under the experiment's pick-and-place intent is the user's pending G-04-1
+decision (plan 04-11).
 
 *Frozen by 04-09 Task 5 (D-03 outcome (b)) on 2026-10-27. History:
 04-05 4/25 + 8/25 (miss) -> 04-06 predicate loosened, 2/25 + 1/25
