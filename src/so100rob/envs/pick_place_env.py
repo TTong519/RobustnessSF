@@ -105,6 +105,15 @@ def load_spawn_grid(path: Path | str) -> np.ndarray:
     return grid
 
 
+def _goal_dist_xy(cube_pos) -> float:
+    """Cube-center-to-goal XY distance [m] — the 04-12 carry sub-term's
+    input, anchored on the SAME goal (GOAL_POS) and the SAME XY semantics
+    as resting_at_goal's SUCCESS_TOLERANCE_XY check (one goal, one
+    definition — the T-01-05 discipline)."""
+    pos = np.asarray(cube_pos, dtype=float).reshape(-1)
+    return float(np.linalg.norm(pos[:2] - np.asarray(C.GOAL_POS[:2])))
+
+
 class SO100PickPlaceEnv(MujocoEnv):
     """SO-ARM100 pick-and-place env (Phase 1 walking skeleton)."""
 
@@ -460,7 +469,13 @@ class SO100PickPlaceEnv(MujocoEnv):
         # TERMINAL_PLACE_BONUS lands exactly once, on the terminated step.
         first_place = self._stage.place and not self._terminal_paid
         self._terminal_paid = bool(self._stage.place)
-        phi_now = reward.potential(stages.stage_index(self._stage), readout.approach_dist_m)
+        # 04-12 carry-bridging pre-agreement: the cube-to-goal XY distance
+        # feeds the carry sub-term through the ONE potential function (the
+        # gate bullet's contract — no local re-derivation anywhere).
+        goal_dist_m = _goal_dist_xy(readout.cube_pos)
+        phi_now = reward.potential(
+            stages.stage_index(self._stage), readout.approach_dist_m, goal_dist_m
+        )
         step_reward, components = reward.compute(self._prev_phi, phi_now, first_place)
         self._prev_phi = phi_now
 
@@ -568,7 +583,9 @@ class SO100PickPlaceEnv(MujocoEnv):
         # After the settle the arm sits at the home keyframe with home ctrl.
         seed_readout = self._gather_readout(np.asarray(C.HOME_CTRL, dtype=float))
         self._prev_phi = reward.potential(
-            stages.stage_index(self._stage), seed_readout.approach_dist_m
+            stages.stage_index(self._stage),
+            seed_readout.approach_dist_m,
+            _goal_dist_xy(seed_readout.cube_pos),
         )
 
         return self._get_obs()

@@ -238,6 +238,57 @@ APPROACH_W: float = 0.15
 # / the 200-step horizon — are all frozen).
 APPROACH_POTENTIAL_SCALE_M: float = 0.10
 
+# Carry-bridging sub-term weight (Phi) — 04-12 pre-agreement (G-04-1 gap
+# closure round three: the user's section-6 decision "4", 2026-11-29, with
+# the constants DERIVED per the 04-09 pattern at the user's recorded
+# instruction; gate _doc.unblock_04_12). HONESTY RECORD: the addendum ranked
+# the bridging option LAST deliberately ("this re-opens the reward structure
+# a SECOND time — the lever the cvtrack addendum ranked least indicated
+# and the 04-09/04-11 records show must never be moved without the user's
+# explicit, cost-informed decision"), and the user chose it anyway in full
+# view — this pin records the override, never an evidence-indicated
+# recommendation. The failure diagnosis the term attacks: the 04-11 judged
+# cycle under the a1 contract reached grasp 144/150 and LIFT 41/150 but
+# place fired 0/150, zero terminations, every return at the time-penalty
+# floor — after the lift rung (Phi 0.60 at stage_index 3) the ladder is
+# FLAT until the place flag, so a representative 1-cm-per-control-step
+# carry toward the goal nets 0 - 0.01 = -0.01 per step (sustained carrying
+# was locally penalized until a discrete flag flipped: the exact
+# no-progress signature the 04-09 change diagnosed and fixed on the
+# approach phase, now on the missing lift->place bridge). The DERIVED
+# value (never styled): CARRY_W / CARRY_POTENTIAL_SCALE_M = 0.225 / 0.15
+# = 1.5 Phi/m — EXACTLY the gradient the 04-09 pre-agreement proved
+# learnable on the approach phase — so the same 1-cm carry move earns
+# 0.015 of Phi against the 0.01 TIME_PENALTY. The term is a potential
+# sub-term gated to stage_index in (2, 3) (grasped, pre-place): an
+# un-grasped hover can never touch it, and the place rung reads the exact
+# STAGE_POTENTIALS[4] base alone. Guard (import-time validated in
+# so100rob.reward, CARRY_W named in the error): STAGE_POTENTIALS[3] +
+# CARRY_W = 0.825 < STAGE_POTENTIALS[4] = 1.0 — carrying the cube to the
+# goal can never out-earn an actual place — and 0.825 < the 2.0 dense
+# ceiling, so the 2.5/6.0 audit bounds re-derive unchanged (their inputs
+# never moved). Derivation re-derived in-test:
+# tests/test_reward.py::test_04_12_carry_term_pins_and_gating,
+# tests/test_reward.py::test_04_12_carry_ceiling_guard_rows,
+# tests/test_train_gate.py::test_04_12_carry_term_audit_bounds_rows.
+CARRY_W: float = 0.225
+
+# Distance normalizer for the carry sub-term [m] — 04-12 pre-agreement (the
+# same decision, see CARRY_W above): the measured cube-to-goal XY
+# distances over the frozen 25-spawn grid
+# (src/so100rob/data/spawn_seeds.json vs GOAL_POS (0.10, -0.22)) span
+# 0.0752..0.1290 m; 0.15 is the next-round band above the measured max,
+# so the whole carry distance range sits inside the ramp and no spawn
+# exceeds it (the same "no spawn exceeds it" shape as the 04-09
+# APPROACH_POTENTIAL_SCALE_M pin). Distances beyond 15 cm read 0. The
+# gradient pair is 0.225/0.15 = 1.5 Phi/m; the hover guard is untouched
+# (the term is gated at stage_index >= 2, so the best un-grasped Phi
+# stays STAGE_POTENTIALS[1] + APPROACH_W = 0.30 <= STAGE_POTENTIALS[2] =
+# 0.35, and the worst-case grasp flip still strictly raises Phi); the
+# 2.5/6.0 audit-bound derivation survives the change by arithmetic
+# (0.825 < the 2.0 dense ceiling — re-derived in-test, never assumed).
+CARRY_POTENTIAL_SCALE_M: float = 0.15
+
 # Terminal place bonus (D-06 terminal dominance): 10x the 1.0 total shapable
 # potential, paid exactly ONCE on the step the place flag first sets —
 # dense shaping can never accumulate significantly without a stage flag

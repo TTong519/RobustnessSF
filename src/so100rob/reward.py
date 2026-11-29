@@ -55,6 +55,38 @@ def _validate_constants() -> None:
             f"+ APPROACH_W ({potentials[1]} + {C.APPROACH_W}) must stay <= "
             f"STAGE_POTENTIALS[2] ({potentials[2]})"
         )
+    # 04-12 carry-bridging guards (G-04-1 round three, the user's section-6
+    # decision "4", 2026-11-29; the constants derived per the 04-09 pattern):
+    # the carry sub-term joins Phi only while stage_index is 2 or 3 (grasped,
+    # pre-place), so its ceiling sits on the best UN-PLACED rung.
+    if C.CARRY_W < 0:
+        raise ValueError(f"CARRY_W must be non-negative, got {C.CARRY_W!r}")
+    if C.CARRY_POTENTIAL_SCALE_M <= 0:
+        raise ValueError(
+            f"CARRY_POTENTIAL_SCALE_M must be positive, got {C.CARRY_POTENTIAL_SCALE_M!r}"
+        )
+    # Carry guard 1: the best un-placed Phi (the lift rung + the full carry
+    # term at the goal) must stay strictly below the place rung — carrying
+    # the cube to the goal can never out-earn an actual place.
+    unplaced_max = max(potentials[:-1]) + C.CARRY_W
+    if unplaced_max >= potentials[-1]:
+        raise ValueError(
+            f"CARRY_W breaks the carry guard: max un-placed STAGE_POTENTIALS "
+            f"+ CARRY_W ({max(potentials[:-1])} + {C.CARRY_W}) must stay < "
+            f"the place rung STAGE_POTENTIALS[-1] ({potentials[-1]}) — "
+            "carrying the cube to the goal can never out-earn an actual place"
+        )
+    # Carry guard 2: the same un-placed ceiling must stay under the dense
+    # bound the 2.5/6.0 audit bounds are derived from — the term cannot
+    # breach the no-success/success bound derivation.
+    dense_bound = C.FULL_FLAGS_NO_PLACE_MAX_FRACTION * C.TERMINAL_PLACE_BONUS
+    if unplaced_max >= dense_bound:
+        raise ValueError(
+            f"CARRY_W breaks the dense-bound guard: max un-placed "
+            f"STAGE_POTENTIALS + CARRY_W ({unplaced_max}) must stay < the "
+            f"dense bound FULL_FLAGS_NO_PLACE_MAX_FRACTION x "
+            f"TERMINAL_PLACE_BONUS ({dense_bound})"
+        )
     if C.TERMINAL_PLACE_BONUS < 10 * max(potentials):
         raise ValueError(
             f"TERMINAL_PLACE_BONUS ({C.TERMINAL_PLACE_BONUS}) must be >= 10x the "
@@ -76,19 +108,39 @@ def _validate_constants() -> None:
 _validate_constants()  # fail loudly at import (T-02-02)
 
 
-def potential(stage_index: int, approach_dist_m: float) -> float:
+def potential(
+    stage_index: int, approach_dist_m: float, goal_dist_m: float | None = None
+) -> float:
     """Phi(s): the stage-indexed base potential plus the hybrid approach
-    sub-term while stage_index < 2 (OQ-3 resolution).
+    sub-term while stage_index < 2 (OQ-3 resolution), plus the 04-12
+    carry-bridging sub-term while stage_index is 2 or 3 (G-04-1 round
+    three, the user's section-6 decision "4", 2026-11-29; gate
+    _doc.unblock_04_12).
 
-    STAGE_POTENTIALS[stage_index] + APPROACH_W * (1 - clamp(d / scale, 0, 1))
-    for un-grasbed stages; the exact base alone once the grasp rung is
-    reached. The sub-term is bounded in [0, APPROACH_W] and the hybrid guard
-    (validated at import) keeps it below the grasp rung.
+    STAGE_POTENTIALS[stage_index]
+      + APPROACH_W * (1 - clamp(d_approach / APPROACH_POTENTIAL_SCALE_M, 0, 1))
+        for un-grasped stages (the approach sub-term),
+      + CARRY_W * (1 - clamp(d_goal / CARRY_POTENTIAL_SCALE_M, 0, 1))
+        while grasped and pre-place (stage_index 2 or 3, the carry
+        sub-term — the lift->place bridge; the env supplies the
+        cube-to-goal XY distance).
+
+    The approach sub-term is bounded in [0, APPROACH_W] and the hybrid
+    guard (validated at import) keeps it below the grasp rung. The carry
+    sub-term is bounded in [0, CARRY_W], is NEVER reachable un-grasped
+    (the gate), and the carry guards (validated at import) keep the best
+    un-placed Phi strictly below the place rung and under the dense bound
+    the audit bounds are derived from. goal_dist_m=None (a caller with no
+    goal distance) leaves the carry term inactive — the pre-04-12
+    semantics of every two-argument call are byte-identical.
     """
     base = float(C.STAGE_POTENTIALS[stage_index])
     if stage_index < 2:
         clamped = min(max(float(approach_dist_m) / C.APPROACH_POTENTIAL_SCALE_M, 0.0), 1.0)
         return base + C.APPROACH_W * (1.0 - clamped)
+    if stage_index <= 3 and goal_dist_m is not None:
+        clamped = min(max(float(goal_dist_m) / C.CARRY_POTENTIAL_SCALE_M, 0.0), 1.0)
+        return base + C.CARRY_W * (1.0 - clamped)
     return base
 
 
