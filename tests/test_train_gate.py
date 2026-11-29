@@ -359,3 +359,95 @@ def test_rescale_action_maps_pinned_space_to_ctrlrange(env):
     home_rescaled = (home - low) / (high - low) * 2.0 - 1.0
     assert np.all(home_rescaled >= gate["rescale_min"])
     assert np.all(home_rescaled <= gate["rescale_max"])
+
+# ---------------------------------------------------------------------------
+# The 04-12 carry-bridging rows (G-04-1 round three — the user's section-6
+# decision "4", 2026-11-29, constants derived per the 04-09 pattern; gate
+# _doc.unblock_04_12)
+# ---------------------------------------------------------------------------
+
+
+def test_04_12_carry_term_audit_bounds_rows():
+    """The audit bounds RE-DERIVED in-test under the 04-12 carry term: the
+    UNCHANGED TERMINAL_PLACE_BONUS / TIME_PENALTY /
+    FULL_FLAGS_NO_PLACE_MAX_FRACTION arithmetic over the 200-step horizon
+    yields the same 2.5/6.0 bounds (none of the derivation's inputs moved),
+    PLUS the new term's ceiling row proving the term cannot breach
+    audit_no_success_return_max=2.5 or audit_success_return_min=6.0: the
+    best Phi an un-placed episode can reach (the lift rung plus the full
+    carry term at the goal) is STAGE_POTENTIALS[3] + CARRY_W = 0.825 < the
+    2.0 dense ceiling, and the place rung still reads the exact base alone
+    so the success-min arithmetic re-derives 6.0 with no new inputs."""
+    from so100rob import reward
+
+    gate = load_gate()
+
+    # The two 04-12 pins (derived, never styled — the gate bullet records
+    # the derivation: the measured 0.0752..0.1290 m spawn-to-goal band and
+    # the 04-09-proven 1.5 Phi/m gradient).
+    assert getattr(C, "CARRY_W", None) == 0.225, (
+        f"CARRY_W is {getattr(C, 'CARRY_W', None)!r} — the 04-12 pre-agreement "
+        "derives 0.225"
+    )
+    assert getattr(C, "CARRY_POTENTIAL_SCALE_M", None) == 0.15, (
+        f"CARRY_POTENTIAL_SCALE_M is "
+        f"{getattr(C, 'CARRY_POTENTIAL_SCALE_M', None)!r} — the 04-12 "
+        "pre-agreement derives 0.15"
+    )
+
+    # The unchanged arithmetic (re-rolled from the frozen constants).
+    dense_ceiling = C.FULL_FLAGS_NO_PLACE_MAX_FRACTION * C.TERMINAL_PLACE_BONUS
+    assert dense_ceiling == pytest.approx(2.0)
+    max_ctrl_steps = C.EPISODE_SIM_SECONDS / (C.PHYSICS_TIMESTEP * C.DEFAULT_FRAME_SKIP)
+    assert max_ctrl_steps == pytest.approx(200)
+    time_penalty_ceiling = C.TIME_PENALTY * max_ctrl_steps
+    assert time_penalty_ceiling == pytest.approx(2.0)
+    assert gate["audit_no_success_return_max"] == 2.5
+    assert gate["audit_no_success_return_max"] > dense_ceiling - time_penalty_ceiling
+    computed_success_min = (
+        C.TERMINAL_PLACE_BONUS - dense_ceiling - time_penalty_ceiling
+    )
+    assert gate["audit_success_return_min"] == 6.0
+    assert gate["audit_success_return_min"] == pytest.approx(
+        computed_success_min, abs=1e-9
+    )
+
+    # The NEW carry-ceiling row: the best un-placed Phi under the term stays
+    # below the dense ceiling the no-success bound is built on — 0.825 < 2.0
+    # — so a no-place episode's dense accumulation is bounded by the SAME
+    # derivation and the 2.5 no-success bound keeps its margin.
+    unplaced_max = C.STAGE_POTENTIALS[3] + C.CARRY_W
+    assert unplaced_max == pytest.approx(0.825)
+    assert unplaced_max < dense_ceiling, (
+        f"STAGE_POTENTIALS[3] + CARRY_W = {unplaced_max} must stay < the "
+        f"{dense_ceiling} dense ceiling — the carry term cannot breach the "
+        "no-success bound's derivation"
+    )
+    # The success-min side: the place rung reads the exact base alone (the
+    # term is off at stage_index 4), so a place episode's terminal Phi is
+    # unchanged and the 6.0 bound re-derives with NO new inputs.
+    assert reward.potential(4, 0.0, 0.0) == 1.0
+
+    # The full-flags-no-place bound under the term, re-rolled at the NEW
+    # ceiling: a synthetic episode that reaches the lift rung and carries
+    # to the goal but never places still earns dense return <= the pinned
+    # D-06 fraction of the terminal bonus.
+    dense_total = 0.0
+    _, first = reward.compute(0.0, unplaced_max, False)
+    dense_total += first["reward_shaping"] + first["reward_time_penalty"]
+    for _ in range(199):
+        _, hold = reward.compute(unplaced_max, unplaced_max, False)
+        dense_total += hold["reward_shaping"] + hold["reward_time_penalty"]
+    assert dense_total <= C.FULL_FLAGS_NO_PLACE_MAX_FRACTION * C.TERMINAL_PLACE_BONUS, (
+        f"full-flags-no-place dense return {dense_total} exceeds the pinned "
+        f"D-06 fraction under the carry term"
+    )
+
+    # The frozen pins the 04-12 change may not touch.
+    assert C.STAGE_POTENTIALS == (0.0, 0.15, 0.35, 0.60, 1.0)
+    assert C.APPROACH_W == 0.15
+    assert C.APPROACH_POTENTIAL_SCALE_M == 0.10
+    assert C.TERMINAL_PLACE_BONUS == 10.0
+    assert C.TIME_PENALTY == 0.01
+    assert C.REWARD_GAMMA == 0.99
+    assert C.GRASP_CUBE_OFF_FLOOR_Z_M == 0.017

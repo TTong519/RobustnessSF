@@ -289,6 +289,230 @@ def test_04_11_a1_only_reward_pin_rows():
 
 
 # ---------------------------------------------------------------------------
+# The 04-12 carry-bridging pre-agreement rows (G-04-1 round three — the
+# user's section-6 decision "4", 2026-11-29, constants DERIVED per the
+# 04-09 pattern; gate _doc.unblock_04_12. The failure diagnosis the term
+# targets: the 04-11 a1-contract cycle reached grasp 144/150 and LIFT
+# 41/150 but place 0/150, zero terminations, every return at the
+# time-penalty floor — after the lift rung the ladder is FLAT until the
+# place flag, so sustained carrying is locally penalized until a discrete
+# flag flips: the exact no-progress signature 04-09 diagnosed and fixed
+# on the approach phase, now on the missing lift->place bridge)
+# ---------------------------------------------------------------------------
+
+
+def test_04_12_carry_term_pins_and_gating():
+    """The 04-12 pre-agreement (the user's G-04-1 round-three decision,
+    '4' + 'derive per the 04-09 pattern', 2026-11-29): a potential-based
+    carry sub-term CARRY_W x (1 - clamp(goal_dist_xy / scale, 0, 1)) joins
+    Phi, GATED to stage_index in (2, 3) — the grasp flag True, the place
+    flag False: a grasped cube moving toward the goal nets a positive dense
+    delta from the term; the SAME motion ungated (un-grasped) nets nothing.
+    The pins are DERIVED (never styled): the measured cube-to-goal XY
+    distances over the frozen 25-spawn grid span 0.0752..0.1290 m, so
+    CARRY_POTENTIAL_SCALE_M = 0.15 (the next-round band above the measured
+    max — no spawn exceeds it, the 04-09 scale-pin shape), and
+    CARRY_W = 0.225 gives the gradient 0.225/0.15 = 1.5 Phi/m — EXACTLY the
+    gradient the 04-09 pre-agreement proved learnable on the approach
+    phase (a 1-cm-per-control-step carry move earns 0.015 of Phi against
+    the 0.01 time penalty, where the un-bridged ladder pays nothing for
+    the carry and nets -0.01 per step)."""
+    # The two 04-12 pins.
+    assert getattr(C, "CARRY_W", None) == 0.225, (
+        f"CARRY_W is {getattr(C, 'CARRY_W', None)!r} — the 04-12 pre-agreement "
+        "derives 0.225 (1.5 Phi/m x 0.15 m, the 04-09-proven gradient)"
+    )
+    assert getattr(C, "CARRY_POTENTIAL_SCALE_M", None) == 0.15, (
+        f"CARRY_POTENTIAL_SCALE_M is {getattr(C, 'CARRY_POTENTIAL_SCALE_M', None)!r} "
+        "— the 04-12 pre-agreement derives 0.15 (the measured spawn-to-goal "
+        "band 0.0752..0.1290 m; no spawn exceeds it)"
+    )
+    # The gating contract: potential() consumes the cube-to-goal XY distance.
+    import inspect
+
+    params = inspect.signature(reward.potential).parameters
+    assert "goal_dist_m" in params, (
+        f"reward.potential parameters {sorted(params)} lack goal_dist_m — the "
+        "04-12 carry term is gated on the cube-to-goal distance supplied by "
+        "the env's readout"
+    )
+
+    # UNGATED rows: below the grasp rung the SAME goal-motion nets NOTHING
+    # from the term (an un-grasped hover can never touch it), and the place
+    # rung reads the exact STAGE_POTENTIALS[4] base alone.
+    for k in (0, 1):
+        assert reward.potential(k, 0.05, 0.0) == reward.potential(k, 0.05, 0.129), (
+            f"potential({k}, ...) must ignore goal_dist_m below the grasp rung"
+        )
+    assert reward.potential(4, 0.05, 0.0) == 1.0, (
+        "the place rung must read the exact STAGE_POTENTIALS[4] base — the "
+        "term is off at place (the 04-12 gate)"
+    )
+
+    # GATED rows at the lift rung (stage_index 3): the ramp endpoints.
+    assert reward.potential(3, 0.05, 0.0) == pytest.approx(0.60 + 0.225, abs=1e-12), (
+        "a lifted cube AT the goal earns the full carry sub-term"
+    )
+    assert reward.potential(3, 0.05, 0.15) == 0.60, (
+        "goal_dist == scale reads exactly the base (the clamp boundary)"
+    )
+    assert reward.potential(3, 0.05, 0.25) == 0.60, (
+        "beyond the 0-15 cm carry band the sub-term is clamped — no gradient "
+        "outside the band"
+    )
+    assert reward.potential(3, 0.05, 0.075) == pytest.approx(0.60 + 0.225 * 0.5, abs=1e-9), (
+        "the ramp midpoint must read base + CARRY_W/2"
+    )
+    # The grasp rung (stage_index 2) carries the term too — the bridge
+    # starts the moment the cube is held.
+    assert reward.potential(2, 0.05, 0.0) == pytest.approx(0.35 + 0.225, abs=1e-12)
+
+    # The 2-arg legacy call: no goal distance supplied -> the term is
+    # inactive (every pre-04-12 row in this file stays byte-identical).
+    assert reward.potential(2, 0.05) == 0.35
+    assert reward.potential(3, 0.05) == 0.60
+
+    # Behavior row 1: a grasped cube moving toward the goal nets a positive
+    # dense delta from the term; the same motion ungated nets nothing.
+    gated = reward.potential(3, 0.05, 0.05) - reward.potential(3, 0.05, 0.10)
+    assert gated == pytest.approx(0.225 * (0.10 - 0.05) / 0.15, abs=1e-12), (
+        f"the gated carry delta {gated!r} must equal the ramp change"
+    )
+    assert gated > 0.0, "a grasped cube moving toward the goal must net positive"
+    ungated = reward.potential(1, 0.05, 0.05) - reward.potential(1, 0.05, 0.10)
+    assert ungated == 0.0, "the same motion un-grasped must net NOTHING from the term"
+
+    # The gradient row (the 04-09 arithmetic, replicated on the carry): a
+    # 1-cm-per-control-step carry move earns 0.015 of Phi — against the
+    # 0.01 TIME_PENALTY the un-bridged ladder pays nothing for the carry.
+    step_delta = reward.potential(3, 0.05, 0.09) - reward.potential(3, 0.05, 0.10)
+    assert step_delta == pytest.approx(0.015, abs=1e-12), (
+        f"the 1-cm carry delta {step_delta!r} must read the 1.5 Phi/m gradient"
+    )
+    assert step_delta > C.TIME_PENALTY
+
+    # Frozen through the 04-12 change (the term is the ONLY reward addition):
+    assert C.STAGE_POTENTIALS == (0.0, 0.15, 0.35, 0.60, 1.0)
+    assert C.APPROACH_W == 0.15
+    assert C.APPROACH_POTENTIAL_SCALE_M == 0.10
+    assert C.TERMINAL_PLACE_BONUS == 10.0
+    assert C.TIME_PENALTY == 0.01
+    assert C.REWARD_GAMMA == 0.99
+    assert C.GRASP_CUBE_OFF_FLOOR_Z_M == 0.017
+    assert C.GRASP_WINDOW_STEPS == 2
+    assert C.GRASP_TRACK_TOL_M == 0.05
+
+
+def test_04_12_carry_ceiling_guard_rows(monkeypatch):
+    """The import-time guard rows (the 04-12 pre-agreement): the term's
+    potential ceiling plus the existing stage potentials stays under the
+    dense bound — the 04-09 max-potentials + APPROACH_W row EXTENDED with
+    the term's ceiling. STAGE_POTENTIALS[3] + CARRY_W = 0.825 stays strictly
+    below the place rung 1.0 (carrying the cube to the goal can never
+    out-earn an actual place) and below the 2.0 dense ceiling
+    (FULL_FLAGS_NO_PLACE_MAX_FRACTION x TERMINAL_PLACE_BONUS) the 2.5/6.0
+    audit bounds are derived from; hovering still cannot out-earn a grasp
+    (the term is gated at stage_index >= 2, so the best un-grasped Phi is
+    unchanged at STAGE_POTENTIALS[1] + APPROACH_W = 0.30 <= 0.35)."""
+    assert getattr(C, "CARRY_W", None) == 0.225
+    assert getattr(C, "CARRY_POTENTIAL_SCALE_M", None) == 0.15
+
+    # The carry guard: best un-placed Phi vs the place rung.
+    unplaced_max = C.STAGE_POTENTIALS[3] + C.CARRY_W
+    assert unplaced_max == pytest.approx(0.825)
+    assert unplaced_max < C.STAGE_POTENTIALS[4] == 1.0, (
+        "carrying the cube to the goal can never out-earn an actual place"
+    )
+    # ... and under the dense bound the audit bounds are derived from.
+    dense_ceiling = C.FULL_FLAGS_NO_PLACE_MAX_FRACTION * C.TERMINAL_PLACE_BONUS
+    assert dense_ceiling == pytest.approx(2.0)
+    assert unplaced_max < dense_ceiling, (
+        "the term's ceiling must stay under the dense bound (the 04-09 row "
+        "extended with the carry ceiling)"
+    )
+
+    # Hovering still cannot out-earn a grasp — even with the cube AT the
+    # goal, an un-grasped Phi never touches the term.
+    assert reward.potential(1, 0.0, 0.0) == pytest.approx(C.STAGE_POTENTIALS[1] + C.APPROACH_W)
+    assert reward.potential(1, 0.0, 0.0) < C.STAGE_POTENTIALS[2]
+    # The worst-case grasp flip still strictly raises Phi: even at/beyond
+    # the ramp clamp the post-grasp Phi is the grasp rung base alone, which
+    # the (untouched) hover guard keeps above the best un-grasped Phi.
+    assert reward.potential(2, 0.05, 0.20) == C.STAGE_POTENTIALS[2] == 0.35
+    assert 0.35 > C.STAGE_POTENTIALS[1] + C.APPROACH_W == pytest.approx(0.30)
+
+    # Fail-loud rows (T-02-02): a CARRY_W that breaches the place rung, a
+    # non-positive scale, and a negative weight each fail _validate_constants
+    # NAMING the violated constant.
+    monkeypatch.setattr(C, "CARRY_W", 0.5, raising=False)
+    with pytest.raises(ValueError, match="CARRY_W"):
+        reward._validate_constants()
+    monkeypatch.undo()
+
+    monkeypatch.setattr(C, "CARRY_POTENTIAL_SCALE_M", 0.0, raising=False)
+    with pytest.raises(ValueError, match="CARRY_POTENTIAL_SCALE_M"):
+        reward._validate_constants()
+    monkeypatch.undo()
+
+    monkeypatch.setattr(C, "CARRY_W", -0.1, raising=False)
+    with pytest.raises(ValueError, match="CARRY_W"):
+        reward._validate_constants()
+    monkeypatch.undo()
+
+    # The valid pins must pass silently.
+    reward._validate_constants()
+
+
+def test_04_12_telescoping_and_negative_controls_under_the_term():
+    """The potential-based form is untouched by the carry term
+    (Ng/Harada/Russell invariance): the telescoping closed-form identity
+    holds over a Phi series SHAPED by the term (a carry toward the goal, a
+    retreat, a re-approach, then place — the approach-retreat
+    negative-control shape repays everything it paid), and the un-grasped
+    approach-retreat negative control nets nothing from the term at every
+    distance (the pre-04-12 semantics are byte-identical below the grasp
+    rung)."""
+    assert getattr(C, "CARRY_W", None) == 0.225
+    assert getattr(C, "CARRY_POTENTIAL_SCALE_M", None) == 0.15
+
+    # A carry-shaped Phi series: approach rung, grasp rung, lift rung, the
+    # carry ramp toward the goal, a mid-carry retreat (the cube slips back),
+    # the re-approach, place.
+    phis = [
+        0.15,
+        0.30,
+        0.35,
+        0.60,
+        0.60 + 0.225 * (1 - 0.129 / 0.15),
+        0.60 + 0.225 * (1 - 0.075 / 0.15),
+        0.825,
+        0.60 + 0.225 * (1 - 0.10 / 0.15),
+        0.825,
+        1.0,
+        1.0,
+    ]
+    T = len(phis) - 1
+    cumulative = 0.0
+    for t in range(1, len(phis)):
+        _, components = reward.compute(phis[t - 1], phis[t], False)
+        cumulative += components["reward_shaping"]
+    closed = C.REWARD_GAMMA * phis[T] - phis[0] + (C.REWARD_GAMMA - 1) * sum(phis[1:T])
+    assert cumulative == pytest.approx(closed, abs=1e-9), (
+        f"cumulative shaping {cumulative} != telescoping closed form {closed} "
+        "— the carry term must remain potential-based"
+    )
+
+    # The approach-retreat negative control under the term: below the grasp
+    # rung the goal distance NEVER enters Phi (an un-grasped retreat-reach
+    # cycle cannot farm the term).
+    for d in (0.0, 0.05, 0.129, 0.15, 0.30):
+        assert reward.potential(1, 0.02, d) == reward.potential(1, 0.02), (
+            f"potential(1, 0.02, {d}) must equal the 2-arg form — the term is "
+            "gated at stage_index >= 2"
+        )
+
+
+# ---------------------------------------------------------------------------
 # Fail-loudly validation (threat T-02-02)
 # ---------------------------------------------------------------------------
 
