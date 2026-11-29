@@ -1,11 +1,23 @@
 # BASELINE — the frozen reference point (Phase 4, TRAIN-01 + TRAIN-03)
 
-**Status: FROZEN (D-03 outcome (b), 2026-10-27) — under mechanism review
-since 2026-11-28 (gap G-04-1); the enforce-vs-accept decision is plan
-04-11's blocking checkpoint.** This is the single trusted reference point
-every Phase 5-7 degradation and recovery number is measured against. The
-bundle below is the sole baseline candidate (D-05 final-step selection):
-re-picking it after seeing Phase 5 results invalidates the comparison.
+**Status: NO ACCEPTED BASELINE EXISTS (2026-11-29) — the 04-09 freeze is
+RETIRED and the enforcement cycle MISSED (D-03 outcome (c) on the 04-11
+pre-agreement, flat 0/25).** The user's enforce-retrain decision (2026-11-28,
+plan 04-11's blocking checkpoint) retired this freeze by its own rule — a
+reward/predicate change is a new pre-agreement and invalidates the reference
+point — and the judged cycle under the a1 place-requires-lift contract scored
+**0/25 deterministic (stochastic 0/25)** against the HELD 18/25 bar
+(`runs/eval/20261129T035922Z/results.json`), a flat 0/25 that per the pinned
+D-03 clause spent NO retry and went straight to stop-and-investigate
+(`runs/investigation-04-enforce.md` — the rates, the strategy-change
+read-out, both audit gates, and the ranked next-step options). The bundle
+below is therefore a RETIRED reference point, recorded for history and
+reproduction only: **no Phase 5-7 number may be measured against it** until
+the user's next decision (accept the push-strategy baseline, a new
+pre-agreement, or another ranked option in the addendum's §6) re-establishes
+a reference. TRAIN-01/TRAIN-03 are UNCHECKED in `.planning/REQUIREMENTS.md`
+(the 04-09 discharge was withdrawn by the enforce decision); STATE stays
+blocked; G-04-1 stays OPEN.
 
 ## MECHANISM CORRECTION (2026-11-28, gap G-04-1)
 
@@ -50,11 +62,18 @@ return-bounds violations [] (the accounting is consistent) AND
 `mechanism_alarm: true` naming all four audited push-successes (spawns
 12/0/6/18) — the verdict that would have refused the freeze, now on disk.
 
-**Whether this bundle remains the experiment's reference point is the
-user's PENDING decision** — the enforce-vs-accept fork is plan 04-11's
-blocking checkpoint. This correction changes no number: the bundle path,
-the 20/25 deterministic rate, the reward and observation contracts, and
-the reproduction commands stand exactly as recorded below.
+**The user's decision is RECORDED (2026-11-28, plan 04-11's blocking
+checkpoint): "enforce-retrain: a3", amended to "a1-only" after the plan's
+probe gate falsified the a2 band — and the enforcement cycle has now run
+and MISSED (2026-11-29).** The a1 mechanism (the place-requires-lift
+conjunction in `src/so100rob/stages.py`) is in force; the judged cycle on
+the new contract scored **0/25** (flat — no retry spent per the pinned
+D-03 clause), the full evidence is in `runs/investigation-04-enforce.md`,
+and the retired status is recorded in the header above. This correction
+changes no number: the bundle path, the 20/25 deterministic rate, the
+reward and observation contracts, and the reproduction commands stand
+exactly as recorded below — as the record of a RETIRED reference point,
+not an accepted one.
 
 ## The baseline bundle
 
@@ -233,7 +252,12 @@ invalidates this reference point.
 
 **TRAIN-01** — PPO baseline trained reproducibly via stable-baselines3:
 the four-artifact bundle (checkpoint + normalization stats + config +
-seed) with the bitwise reload proof, as required.
+seed) with the bitwise reload proof, as required. **DISCHARGE WITHDRAWN
+2026-11-29 (04-11, enforce-miss): the 04-09 discharge was withdrawn by
+the user's enforce-retrain decision — with the 04-09 freeze retired and
+the enforcement cycle missing at 0/25, no accepted reference bundle
+exists; the requirement returns to pending pending the user's next
+decision (runs/investigation-04-enforce.md §6).**
 **TRAIN-03** — baseline reached the pre-agreed success threshold
 (20/25 deterministic >= 18/25 held), verified by a rendered reward audit
 that rules out reward hacking (`no_reward_hacking: true`, bounds 2.5/6.0
@@ -241,12 +265,22 @@ that rules out reward hacking (`no_reward_hacking: true`, bounds 2.5/6.0
 rendered successes at +9.62…+10.02 are closed-claw pushes, not carries**
 (stage_lift false on all four in the audit's own records); the mechanism
 alarm's re-audit verdict (`runs/policy_audit/20261128T204416Z/`) keeps
-the accounting green and fires the alarm — whether this discharge stands
-under the experiment's pick-and-place intent is the user's pending G-04-1
-decision (plan 04-11).
+the accounting green and fires the alarm. **DISCHARGE WITHDRAWN
+2026-11-29 (04-11, enforce-miss): the user's enforce-retrain decision
+(2026-11-28) withdrew this discharge — the numeric threshold was met by
+a push-strategy policy, the freeze is retired, and the enforcement
+cycle's 0/25 leaves no accepted passing baseline. The requirement
+returns to pending in `.planning/REQUIREMENTS.md` (both checkboxes
+unchecked there); the next decision lives in
+`runs/investigation-04-enforce.md` §6.**
 
-*Frozen by 04-09 Task 5 (D-03 outcome (b)) on 2026-10-27. History:
+*Frozen by 04-09 Task 5 (D-03 outcome (b)) on 2026-10-27; RETIRED
+2026-11-29 by the 04-11 enforcement pre-agreement (the user's
+enforce-retrain decision retired the 04-09 freeze; the a1-contract cycle
+scored 0/25 — D-03 outcome (c), no retry spent on the flat miss). History:
 04-05 4/25 + 8/25 (miss) -> 04-06 predicate loosened, 2/25 + 1/25
 (miss) -> 04-07 off-floor z-clause, 10/25 + 13/25 (miss) -> 04-08
 classical-CV features, 3/25 + 12/25 (miss) -> 04-09 approach-gradient
-strengthening + CV retirement, 9/25 + 20/25 (PASS).*
+strengthening + CV retirement, 9/25 + 20/25 (PASS, retired 2026-11-29)
+-> 04-11 a1 place-requires-lift enforcement, 0/25 + 0/25 (MISS — flat,
+no retry, stop-and-investigate).*
