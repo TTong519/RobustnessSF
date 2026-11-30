@@ -1,20 +1,26 @@
 # BASELINE — the frozen reference point (Phase 4, TRAIN-01 + TRAIN-03)
 
-**Status: NO ACCEPTED BASELINE EXISTS (2026-11-29) — the 04-09 freeze is
-RETIRED and the enforcement cycle MISSED (D-03 outcome (c) on the 04-11
-pre-agreement, flat 0/25).** The user's enforce-retrain decision (2026-11-28,
-plan 04-11's blocking checkpoint) retired this freeze by its own rule — a
+**Status: NO ACCEPTED BASELINE EXISTS (2026-11-29, round three) — the 04-09
+freeze is RETIRED and BOTH enforcement cycles MISSED (D-03 outcome (c): the
+04-11 a1 contract scored a flat 0/25; the 04-12 carry-bridged contract
+scored a flat 0/25 deterministic, stochastic 0/25 spawn-majority, with the
+first two full-ladder stochastic successes — decision data, never a
+reference).** The user's enforce-retrain decision (2026-11-28, plan 04-11's
+blocking checkpoint) retired this freeze by its own rule — a
 reward/predicate change is a new pre-agreement and invalidates the reference
-point — and the judged cycle under the a1 place-requires-lift contract scored
-**0/25 deterministic (stochastic 0/25)** against the HELD 18/25 bar
-(`runs/eval/20261129T035922Z/results.json`), a flat 0/25 that per the pinned
-D-03 clause spent NO retry and went straight to stop-and-investigate
+point — and the two judged cycles under the enforcement contracts scored
+**0/25 deterministic each** against the HELD 18/25 bar
+(`runs/eval/20261129T035922Z/results.json`,
+`runs/eval/20261129T195652Z/results.json`), both flat misses that per the
+pinned D-03 clause spent NO retry and went straight to stop-and-investigate
 (`runs/investigation-04-enforce.md` — the rates, the strategy-change
-read-out, both audit gates, and the ranked next-step options). The bundle
+read-outs, both audit gates, and the ranked next-step options, sections
+1-6 and R3.1-R3.6). The bundle
 below is therefore a RETIRED reference point, recorded for history and
 reproduction only: **no Phase 5-7 number may be measured against it** until
 the user's next decision (accept the push-strategy baseline, a new
-pre-agreement, or another ranked option in the addendum's §6) re-establishes
+pre-agreement, or another ranked option in the addendum's section 6 / R3.6)
+re-establishes
 a reference. TRAIN-01/TRAIN-03 are UNCHECKED in `.planning/REQUIREMENTS.md`
 (the 04-09 discharge was withdrawn by the enforce decision); STATE stays
 blocked; G-04-1 stays OPEN.
@@ -74,6 +80,32 @@ changes no number: the bundle path, the 20/25 deterministic rate, the
 reward and observation contracts, and the reproduction commands stand
 exactly as recorded below — as the record of a RETIRED reference point,
 not an accepted one.
+
+**ROUND THREE, DATED (2026-11-29, plan 04-12 — the carry-bridging
+pre-agreement, also a miss):** the user's section-6 decision "4" (2026-11-29,
+recorded verbatim in `config/train_gate.json` `_doc.unblock_04_12`) chose
+the lift-to-place carry-bridging reward term — the SECOND reward re-opening,
+ranked last by the addendum and chosen in full view — with the constants
+derived per the 04-09 pattern (CARRY_W 0.225 / CARRY_POTENTIAL_SCALE_M 0.15;
+the 1.5 Phi/m gradient; the measured 0.0752..0.1290 m spawn-to-goal band).
+The term landed RED->GREEN (71cefd5 -> 23ffc4f) before any compute, the
+gates re-proven (28/28 reward audit, tracer bitwise EQUAL at 349.9 steps/s,
+suite 199 green), the LR re-tune chose 1e-4 by the clear-winner rule, and
+the judged cycle scored **0/25 deterministic (stochastic 0/25
+spawn-majority)** against the HELD 18/25 bar
+(`runs/eval/20261129T195652Z/results.json`, gate_echo 18, 150 records) — a
+FLAT miss, NO retry spent per the pinned clause. The strategy-change
+read-out (`runs/investigation-04-enforce.md` R3.3): the bridge moved the
+failure mode — **the first two full-ladder successes under the a1
+contract** (stochastic spawns 8 and 18, +9.325/+9.547, all four stage flags
+true, 97/86 steps) — but the deterministic record stayed flat (all 75
+episodes full-length, zero terminations, returns −2.842..−2.338) and the
+deterministic lift reach narrowed vs 04-11 (spawns {10, 11} vs
+{0, 3, 6, 7, 10}). The audit is dual-gate green with zero audited successes
+(`runs/policy_audit/20261129T195702Z/`: accounting true AND alarm false —
+the audited deterministic set contains no place). The bundle
+`runs/train/20261129T184542Z` is decision data, NEVER a reference point;
+the next decision lives in `runs/investigation-04-enforce.md` §6/R3.6.
 
 ## The baseline bundle
 
@@ -283,4 +315,8 @@ scored 0/25 — D-03 outcome (c), no retry spent on the flat miss). History:
 classical-CV features, 3/25 + 12/25 (miss) -> 04-09 approach-gradient
 strengthening + CV retirement, 9/25 + 20/25 (PASS, retired 2026-11-29)
 -> 04-11 a1 place-requires-lift enforcement, 0/25 + 0/25 (MISS — flat,
-no retry, stop-and-investigate).*
+no retry, stop-and-investigate) -> 04-12 carry-bridging term (CARRY_W
+0.225 / scale 0.15, the second reward re-opening by user decision),
+0/25 deterministic + 0/25 stochastic spawn-majority with the first two
+full-ladder stochastic successes +9.3/+9.5 (MISS — flat on the primary
+bar, no retry, stop-and-investigate; G-04-1 OPEN).*
