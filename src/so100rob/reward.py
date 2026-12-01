@@ -113,26 +113,43 @@ def potential(
 ) -> float:
     """Phi(s): the stage-indexed base potential plus the hybrid approach
     sub-term while stage_index < 2 (OQ-3 resolution), plus the 04-12
-    carry-bridging sub-term while stage_index is 2 or 3 (G-04-1 round
-    three, the user's section-6 decision "4", 2026-11-29; gate
+    carry-bridging sub-term on a 3-arg call at stage_index 2 or 3 (G-04-1
+    round three, the user's section-6 decision "4", 2026-11-29; gate
     _doc.unblock_04_12).
 
     STAGE_POTENTIALS[stage_index]
       + APPROACH_W * (1 - clamp(d_approach / APPROACH_POTENTIAL_SCALE_M, 0, 1))
-        for un-grasped stages (the approach sub-term),
+        for stage_index < 2 (the approach sub-term),
       + CARRY_W * (1 - clamp(d_goal / CARRY_POTENTIAL_SCALE_M, 0, 1))
-        while grasped and pre-place (stage_index 2 or 3, the carry
-        sub-term — the lift->place bridge; the env supplies the
-        cube-to-goal XY distance).
+        on a 3-arg call at stage_index 2 or 3 (the carry sub-term — the
+        lift->place bridge).
+
+    04-13 CR-01 fix-first pre-agreement (the user's recorded rider,
+    2026-11-30; gate _doc.unblock_04_13 — this annotation SUPERSEDES the
+    04-12 gate text, never rewrites it): the term's FLAG gate lives at
+    the ENV CALL SITE — so100rob.envs.pick_place_env supplies the
+    cube-to-goal XY distance ONLY while (grasp AND NOT place), so in the
+    trained contract the term is active exactly while the cube is
+    genuinely grasped and the episode has not placed; every grasp-free
+    state (the flick lift, the tip-up push, the grasp-free place) and
+    every place path reads the exact base at the env level. This pure
+    function keeps the supplied-argument contract: a 3-arg call at index
+    2 or 3 pays the term whatever the caller's flags (the 04-12
+    'stage_index in (2, 3) == the grasp flag True' equivalence was FALSE
+    — stage_index counts True flags and neither lift nor place conjoins
+    grasp; 04-REVIEW.md CR-01), and the env is the only 3-arg caller.
+    Residual (the 04-11 KNOWN LIMITATION, unchanged): a fooled-grasp
+    tip-up push still sets the grasp flag and stays carry-reachable
+    under any flag-expressible gate.
 
     The approach sub-term is bounded in [0, APPROACH_W] and the hybrid
     guard (validated at import) keeps it below the grasp rung. The carry
-    sub-term is bounded in [0, CARRY_W], is NEVER reachable un-grasped
-    (the gate), and the carry guards (validated at import) keep the best
-    un-placed Phi strictly below the place rung and under the dense bound
-    the audit bounds are derived from. goal_dist_m=None (a caller with no
-    goal distance) leaves the carry term inactive — the pre-04-12
-    semantics of every two-argument call are byte-identical.
+    sub-term is bounded in [0, CARRY_W], and the carry guards (validated
+    at import) keep the best un-placed Phi strictly below the place rung
+    and under the dense bound the audit bounds are derived from.
+    goal_dist_m=None (a caller with no goal distance) leaves the carry
+    term inactive — the pre-04-12 semantics of every two-argument call
+    are byte-identical.
     """
     base = float(C.STAGE_POTENTIALS[stage_index])
     if stage_index < 2:

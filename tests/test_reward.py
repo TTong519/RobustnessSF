@@ -338,8 +338,15 @@ def test_04_12_carry_term_pins_and_gating():
     )
 
     # UNGATED rows: below the grasp rung the SAME goal-motion nets NOTHING
-    # from the term (an un-grasped hover can never touch it), and the place
-    # rung reads the exact STAGE_POTENTIALS[4] base alone.
+    # from the term, and the place rung reads the exact
+    # STAGE_POTENTIALS[4] base alone. 04-13 CR-01 annotation (the user's
+    # recorded fix-first rider, 2026-11-30): these are rows of the PURE
+    # function's index gate — the FLAG gate ("only while grasp AND NOT
+    # place") lives at the env call site, so in the trained contract a
+    # grasp-free state never supplies the distance at ANY index and a
+    # grasp-free place path reads the exact base too (04-REVIEW.md CR-01:
+    # the 04-12 'grasped' phrasing here was an index-to-flag equivalence
+    # that was FALSE).
     for k in (0, 1):
         assert reward.potential(k, 0.05, 0.0) == reward.potential(k, 0.05, 0.129), (
             f"potential({k}, ...) must ignore goal_dist_m below the grasp rung"

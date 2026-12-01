@@ -424,8 +424,10 @@ def test_04_12_carry_term_audit_bounds_rows():
         "no-success bound's derivation"
     )
     # The success-min side: the place rung reads the exact base alone (the
-    # term is off at stage_index 4), so a place episode's terminal Phi is
-    # unchanged and the 6.0 bound re-derives with NO new inputs.
+    # pure function's term is off at stage_index 4, and under the 04-13
+    # CR-01 caller gate the env reads the exact base on every place path —
+    # grasp-free included), so a place episode's terminal Phi is unchanged
+    # and the 6.0 bound re-derives with NO new inputs.
     assert reward.potential(4, 0.0, 0.0) == 1.0
 
     # The full-flags-no-place bound under the term, re-rolled at the NEW

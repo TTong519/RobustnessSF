@@ -259,10 +259,22 @@ APPROACH_POTENTIAL_SCALE_M: float = 0.10
 # value (never styled): CARRY_W / CARRY_POTENTIAL_SCALE_M = 0.225 / 0.15
 # = 1.5 Phi/m — EXACTLY the gradient the 04-09 pre-agreement proved
 # learnable on the approach phase — so the same 1-cm carry move earns
-# 0.015 of Phi against the 0.01 TIME_PENALTY. The term is a potential
-# sub-term gated to stage_index in (2, 3) (grasped, pre-place): an
-# un-grasped hover can never touch it, and the place rung reads the exact
-# STAGE_POTENTIALS[4] base alone. Guard (import-time validated in
+# 0.015 of Phi against the 0.01 TIME_PENALTY. GATING, CORRECTED BY THE
+# 04-13 CR-01 FIX-FIRST PRE-AGREEMENT (the user's recorded rider,
+# 2026-11-30; gate _doc.unblock_04_13 — this annotation SUPERSEDES the
+# 04-12 gate text, never rewrites it): the term's FLAG gate lives at the
+# ENV CALL SITE — the env supplies the goal distance only while (grasp
+# AND NOT place), so a grasp-free state (a flick that latches lift, a
+# tip-up push below the grasp flag) can never touch it, and every place
+# path reads the exact STAGE_POTENTIALS[4] base at the env level
+# (04-REVIEW.md CR-01: the 04-12 'stage_index in (2, 3) == grasped'
+# equivalence was FALSE — stage_index counts True flags and neither lift
+# nor place conjoins grasp). The pure function's own gate remains the
+# supplied-argument contract: a 3-arg call at index 2 or 3 pays the
+# term; the env is the only 3-arg caller. Residual (the 04-11 KNOWN
+# LIMITATION, unchanged): a fooled-grasp tip-up push still sets the
+# grasp flag and stays carry-reachable under any flag-expressible gate.
+# Guard (import-time validated in
 # so100rob.reward, CARRY_W named in the error): STAGE_POTENTIALS[3] +
 # CARRY_W = 0.825 < STAGE_POTENTIALS[4] = 1.0 — carrying the cube to the
 # goal can never out-earn an actual place — and 0.825 < the 2.0 dense
@@ -282,9 +294,13 @@ CARRY_W: float = 0.225
 # exceeds it (the same "no spawn exceeds it" shape as the 04-09
 # APPROACH_POTENTIAL_SCALE_M pin). Distances beyond 15 cm read 0. The
 # gradient pair is 0.225/0.15 = 1.5 Phi/m; the hover guard is untouched
-# (the term is gated at stage_index >= 2, so the best un-grasped Phi
-# stays STAGE_POTENTIALS[1] + APPROACH_W = 0.30 <= STAGE_POTENTIALS[2] =
-# 0.35, and the worst-case grasp flip still strictly raises Phi); the
+# (under the 04-13 caller gate an un-grasped state — a hover, a flick
+# lift, a tip-up push — never RECEIVES the term: the env supplies the
+# distance only while grasp AND NOT place, so the best un-grasped env
+# Phi stays STAGE_POTENTIALS[1] + APPROACH_W = 0.30 <=
+# STAGE_POTENTIALS[2] = 0.35, and the worst-case grasp flip still
+# strictly raises Phi; the 04-12 'gated at stage_index >= 2' count
+# phrasing is superseded by the 04-13 CR-01 annotation above); the
 # 2.5/6.0 audit-bound derivation survives the change by arithmetic
 # (0.825 < the 2.0 dense ceiling — re-derived in-test, never assumed).
 CARRY_POTENTIAL_SCALE_M: float = 0.15

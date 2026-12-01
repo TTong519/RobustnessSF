@@ -469,12 +469,29 @@ class SO100PickPlaceEnv(MujocoEnv):
         # TERMINAL_PLACE_BONUS lands exactly once, on the terminated step.
         first_place = self._stage.place and not self._terminal_paid
         self._terminal_paid = bool(self._stage.place)
-        # 04-12 carry-bridging pre-agreement: the cube-to-goal XY distance
-        # feeds the carry sub-term through the ONE potential function (the
-        # gate bullet's contract — no local re-derivation anywhere).
-        goal_dist_m = _goal_dist_xy(readout.cube_pos)
+        # 04-13 CR-01 fix-first pre-agreement (the user's recorded rider,
+        # 2026-11-30; gate _doc.unblock_04_13): the carry sub-term's FLAG
+        # gate lives HERE at the call site — the cube-to-goal XY distance
+        # feeds the ONE potential function only while the cube is genuinely
+        # GRASPED and not yet placed (the reviewer's minimal change). The
+        # 04-12 stage_index count gate paid grasp-free states: a flick that
+        # latches lift without any grasp collected the carry gradient for
+        # any goalward motion for the rest of the episode, and a
+        # grasp-free place path read Phi ~0.795, not the exact base
+        # (04-REVIEW.md CR-01). The pure reward.potential is UNTOUCHED
+        # (float-in/float-out) and every 2-arg caller is byte-identical.
+        # Residual (the 04-11 KNOWN LIMITATION, unchanged): a fooled-grasp
+        # tip-up push still sets the grasp flag and stays carry-reachable
+        # under any flag-expressible gate — under a1 it can never produce
+        # a success, and the 04-10 mechanism alarm guards every rendered
+        # audit.
+        carry_dist_m = (
+            _goal_dist_xy(readout.cube_pos)
+            if (self._stage.grasp and not self._stage.place)
+            else None
+        )
         phi_now = reward.potential(
-            stages.stage_index(self._stage), readout.approach_dist_m, goal_dist_m
+            stages.stage_index(self._stage), readout.approach_dist_m, carry_dist_m
         )
         step_reward, components = reward.compute(self._prev_phi, phi_now, first_place)
         self._prev_phi = phi_now
@@ -582,10 +599,17 @@ class SO100PickPlaceEnv(MujocoEnv):
         # step's shaping is a true potential difference, not a jump bonus.
         # After the settle the arm sits at the home keyframe with home ctrl.
         seed_readout = self._gather_readout(np.asarray(C.HOME_CTRL, dtype=float))
+        # 04-13: the fresh stage machine has grasp False, so the call-site
+        # flag gate (the CR-01 fix) reads None here — the seed Phi is the
+        # exact 2-arg value, identical to the pre-04-12 reset seed.
         self._prev_phi = reward.potential(
             stages.stage_index(self._stage),
             seed_readout.approach_dist_m,
-            _goal_dist_xy(seed_readout.cube_pos),
+            (
+                _goal_dist_xy(seed_readout.cube_pos)
+                if (self._stage.grasp and not self._stage.place)
+                else None
+            ),
         )
 
         return self._get_obs()
