@@ -451,3 +451,35 @@ def test_04_12_carry_term_audit_bounds_rows():
     assert C.TIME_PENALTY == 0.01
     assert C.REWARD_GAMMA == 0.99
     assert C.GRASP_CUBE_OFF_FLOOR_Z_M == 0.017
+
+
+def test_04_13_carry_gate_caller_contract_rows():
+    """04-13 CR-01 fix-first (the user's recorded rider, 2026-11-30; gate
+    _doc.unblock_04_13): the carry term's FLAG gate lives at the env call
+    site — the goal distance reaches reward.potential only while (grasp
+    AND NOT place). The audit-bound derivation is UNCHANGED by the fix:
+    the 0.825 un-placed ceiling (rolled above in
+    test_04_12_carry_term_audit_bounds_rows) still bounds the worst
+    TRUTHFULLY-GRASPED carry, and every grasp-free state the 04-12 count
+    gate wrongly paid (the flick lift, the tip-up push, the grasp-free
+    place — 04-REVIEW.md CR-01) now reads the exact base at the env
+    level, so the 2.5/6.0 bounds hold a fortiori.
+
+    Residual (the 04-11 KNOWN LIMITATION, unchanged): a fooled-grasp
+    tip-up push still sets the grasp flag and stays carry-reachable.
+    """
+    from so100rob import reward
+
+    gate = json.loads(GATE_PATH.read_text())
+    # The success-min derivation's terminal-Phi row: the exact base at
+    # place — in the function (index 4) and at the env call site.
+    assert reward.potential(4, 0.0, 0.0) == 1.0
+    assert reward.potential(4, 0.0, 0.0) == C.STAGE_POTENTIALS[4]
+    # The frozen audit-bound pins (byte-identical through 04-13).
+    assert gate["audit_no_success_return_max"] == 2.5
+    assert gate["audit_success_return_min"] == 6.0
+    # The un-placed ceiling row stands unchanged: the ceiling bounds the
+    # worst truthfully-grasped carry (the call-site gate never raises it).
+    assert C.STAGE_POTENTIALS[3] + C.CARRY_W == pytest.approx(0.825)
+    assert C.CARRY_W == 0.225
+    assert C.CARRY_POTENTIAL_SCALE_M == 0.15

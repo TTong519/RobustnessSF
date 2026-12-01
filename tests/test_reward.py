@@ -398,6 +398,54 @@ def test_04_12_carry_term_pins_and_gating():
     assert C.TERMINAL_PLACE_BONUS == 10.0
     assert C.TIME_PENALTY == 0.01
     assert C.REWARD_GAMMA == 0.99
+
+
+# ---------------------------------------------------------------------------
+# The 04-13 CR-01 fix-first pre-agreement (G-04-1 round four — the user's
+# recorded rider, 2026-11-30; gate _doc.unblock_04_13): the carry term's
+# FLAG gate lives at the env call site, not in the pure function.
+# ---------------------------------------------------------------------------
+
+
+def test_04_13_carry_gate_caller_contract_rows():
+    """04-13 CR-01 fix-first (the user's recorded rider, 2026-11-30; gate
+    _doc.unblock_04_13): the carry sub-term's FLAG gate lives at the ENV
+    CALL SITE — the env supplies goal_dist_m only while (grasp AND NOT
+    place). The 04-12 bullet's parenthetical '(the grasp flag True, the
+    place flag False)' is FALSE as an equivalence with stage_index in
+    (2, 3) — stage_index counts True flags and neither lift nor place
+    conjoins grasp (04-REVIEW.md CR-01) — superseded by the dated 04-13
+    annotation, never rewritten. The pure function keeps its
+    float-in/float-out contract: a 3-arg call at index 2 or 3 pays the
+    term, a 2-arg call never does, and the env is the only 3-arg caller.
+
+    Residual (the 04-11 KNOWN LIMITATION, unchanged): a fooled-grasp
+    tip-up push still sets the grasp flag and stays carry-reachable under
+    any flag-expressible gate.
+    """
+    # The place rung still pins the exact base — in the function (index 4)
+    # and, under the 04-13 caller gate, at the env level on EVERY place
+    # path including the grasp-free (flick) one.
+    assert reward.potential(4, 0.0, 0.0) == 1.0
+    # Every 2-arg caller is byte-identical (the pre-04-12 semantics).
+    assert reward.potential(2, 0.05) == C.STAGE_POTENTIALS[2]
+    assert reward.potential(3, 0.05) == C.STAGE_POTENTIALS[3]
+    # The pure 3-arg path still pays the term at index 2/3 — the FLAG
+    # semantics are the caller's (the env's) contract, never the pure
+    # function's.
+    assert reward.potential(2, 0.05, 0.10) == pytest.approx(
+        C.STAGE_POTENTIALS[2] + C.CARRY_W * (1.0 - 0.10 / C.CARRY_POTENTIAL_SCALE_M),
+        abs=1e-12,
+    )
+    assert reward.potential(3, 0.05, 0.10) == pytest.approx(
+        C.STAGE_POTENTIALS[3] + C.CARRY_W * (1.0 - 0.10 / C.CARRY_POTENTIAL_SCALE_M),
+        abs=1e-12,
+    )
+    # The frozen pins through the 04-13 fix (the call-site gate is the
+    # ONLY change).
+    assert C.CARRY_W == 0.225
+    assert C.CARRY_POTENTIAL_SCALE_M == 0.15
+    assert C.STAGE_POTENTIALS == (0.0, 0.15, 0.35, 0.60, 1.0)
     assert C.GRASP_CUBE_OFF_FLOOR_Z_M == 0.017
     assert C.GRASP_WINDOW_STEPS == 2
     assert C.GRASP_TRACK_TOL_M == 0.05

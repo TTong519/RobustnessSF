@@ -476,3 +476,128 @@ def test_drop_outside_goal_sequence_self_validates(gate_env, gate_params):
                 env.model, env.data, cube_spawn, C.GOAL_POS, gate_params,
                 goal_offset_m=bad_offset,
             )
+
+
+# ---------------------------------------------------------------------------
+# The 04-13 CR-01 fix-first pre-agreement (G-04-1 round four — the user's
+# recorded rider, 2026-11-30; gate _doc.unblock_04_13): the carry term's
+# FLAG gate lives at the env call site.
+# ---------------------------------------------------------------------------
+
+
+def _teleport_cube(env, x, y, z):
+    """Privileged cube pose write + qvel zero + forward — the hand-posing
+    helper for the 04-13 rows (the same D-05-style privileged addressing
+    the reads use; a WRITE here, posing a state the scripted recipes
+    cannot reach)."""
+    qadr, dadr = _cube_addressing(env)
+    env.data.qpos[qadr : qadr + 3] = (x, y, z)
+    env.data.qvel[dadr : dadr + 6] = 0.0
+    mujoco.mj_forward(env.model, env.data)
+
+
+def test_04_13_flick_lift_collects_no_carry(gate_env):
+    """04-13 CR-01 fix-first (the user's recorded rider, 2026-11-30; gate
+    _doc.unblock_04_13): the goal distance reaches reward.potential only
+    while (grasp AND NOT place) — the env call site is the term's flag
+    gate, the pure function is untouched, every 2-arg caller is
+    byte-identical.
+
+    The flick shape (04-REVIEW.md CR-01, path 2): approach latches on the
+    first home step (the home-pose pad-to-cube distance is below
+    APPROACH_DIST_M — physics), then the cube is knocked into free space
+    directly above the goal with the arm still at home — lift latches on
+    cube z ALONE (the flag machine's lift branch never conjoins grasp),
+    and the grasp hold predicate never holds (the home jaw ctrl 0.0 is
+    within GRASP_JAW_CLOSED_CTRL_MAX, but the cube stays far outside
+    GRASP_TRACK_TOL_M of the grasp point), so stage_index reads 2 in a
+    GENUINLY GRASP-FREE state. The 04-12 count gate paid this state
+    base + CARRY_W x (1 - d/0.15) for ANY goalward motion for the rest
+    of the episode; the 04-13 caller gate pays the EXACT index-2 base
+    alone.
+
+    Residual (the 04-11 KNOWN LIMITATION, unchanged): a fooled-grasp
+    tip-up push still sets the grasp flag and stays carry-reachable under
+    any flag-expressible gate.
+    """
+    env = gate_env
+    env.reset(seed=0, options={"spawn_index": 0})
+    home_action = np.asarray(C.HOME_CTRL, dtype=float)
+    _, _, _, _, first = env.step(home_action)
+    assert first["stage_approach"], (
+        "the home-pose pad-to-cube distance is below APPROACH_DIST_M — "
+        "approach latches by physics on the first step"
+    )
+    assert not first["stage_grasp"] and not first["stage_lift"], (
+        "the untouched spawn at home never grasps or lifts (the negative-"
+        "control rows' standing fact)"
+    )
+    # The flick: cube teleported into free space directly above the goal
+    # (verified pure free fall — no contact anywhere), zero qvel, the arm
+    # still at home. The goal distance is ~0, so the 04-12 count gate pays
+    # the FULL CARRY_W here — the maximal-contrast RED row.
+    _teleport_cube(env, float(C.GOAL_POS[0]), float(C.GOAL_POS[1]), 0.30)
+    _, _, _, _, info = env.step(home_action)
+    assert info["stage_lift"], "cube z above the lift threshold latches lift"
+    assert not info["stage_grasp"], (
+        "the flick shape never satisfies the grasp hold predicate — the cube "
+        "is far outside GRASP_TRACK_TOL_M of the grasp point all step"
+    )
+    assert not info["stage_place"]
+    assert info["stage_index"] == 2, "approach + lift with grasp never set"
+    # The RED/GREEN hinge: a grasp-free lift state reads the EXACT base.
+    assert info["reward_phi"] == C.STAGE_POTENTIALS[2], (
+        f"a grasp-free lift state must read the exact index-2 base alone "
+        f"({C.STAGE_POTENTIALS[2]}), got {info['reward_phi']!r} — the carry "
+        "component reached a grasp-free state (04-REVIEW.md CR-01)"
+    )
+
+
+def test_04_13_wr01_carry_plumbing_pin_on_scripted_carry(gate_env, gate_params):
+    """04-13 WR-01 pin (landed with the CR-01 fix per the recorded rider):
+    the GRASPED pre-place path's env plumbing is pinned exactly — at a
+    scripted grasped-and-lifted, pre-place step with the cube inside the
+    carry band, reward_phi equals
+    reward.potential(stage_index, approach_dist, _goal_dist_xy(cube_pos))
+    EXACTLY. A silent revert of the env call to the 2-arg form (or a
+    broken _goal_dist_xy) makes reward_phi read the bare base here and
+    fails loudly — the pre-04-13 suite stayed green through exactly that
+    regression (04-REVIEW.md WR-01: the 04-12 rows call the function
+    directly; only this env-level row pins the call site)."""
+    from so100rob import reward
+    from so100rob.envs.pick_place_env import _goal_dist_xy
+
+    env = gate_env
+    env.reset(seed=0, options={"spawn_index": 0})
+    qadr, _ = _cube_addressing(env)
+    cube_spawn = np.array(env.data.qpos[qadr : qadr + 3])
+    seq = build_trajectory(env.model, env.data, cube_spawn, C.GOAL_POS, gate_params)
+    pinned = None
+    for action, _label in seq:
+        _, _, _, _, info = env.step(action)
+        if (
+            info["stage_grasp"]
+            and info["stage_lift"]
+            and not info["stage_place"]
+        ):
+            cube_pos = np.array(env.data.qpos[qadr : qadr + 3])
+            d = _goal_dist_xy(cube_pos)
+            if d < C.CARRY_POTENTIAL_SCALE_M:
+                pinned = (info, d)
+                break
+    assert pinned is not None, (
+        "the scripted trajectory must contain a grasped-lifted pre-place "
+        "step with the cube inside the carry band"
+    )
+    info, d = pinned
+    # approach_dist is inert at stage_index >= 2 (the function reads only
+    # the base + carry there), so 0.05 stands in for the readout's value.
+    expected = reward.potential(info["stage_index"], 0.05, d)
+    assert info["reward_phi"] == pytest.approx(expected, abs=1e-12), (
+        f"the grasped carry step must read the 3-arg potential exactly: "
+        f"expected {expected!r} (goal_dist {d:.4f}), got {info['reward_phi']!r}"
+    )
+    assert info["reward_phi"] != C.STAGE_POTENTIALS[info["stage_index"]], (
+        "the pin is non-vacuous: the carry component is PRESENT on the "
+        "grasped path — a 2-arg env call would read the bare base here"
+    )
