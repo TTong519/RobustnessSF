@@ -107,6 +107,45 @@ the audited deterministic set contains no place). The bundle
 `runs/train/20261129T184542Z` is decision data, NEVER a reference point;
 the next decision lives in `runs/investigation-04-enforce.md` §6/R3.6.
 
+**ROUND FOUR, DATED (2026-12-01, plan 04-13 — the escalated 3M cycle
+under the CR-01-corrected contract, also a miss):** the user's R3.6
+decision "1" (2026-11-30, recorded verbatim in
+`config/train_gate.json` `_doc.unblock_04_13`, commit `b27430f` BEFORE
+any compute) chose budget escalation — a single 3M judged run on the
+bridged contract, mode=run, NO retry — with the CR-01 rider "fix-first"
+(the carry-gate fix landed RED->GREEN at the env call sites first:
+`232bc7a` -> `1e5b523`, the goal distance passed to the potential only
+while grasp AND NOT place; the flick path closed, the fooled-grasp
+tip-up residual stated — the 04-11 KNOWN LIMITATION, unchanged). The
+gates re-proven before any compute (28/28 reward audit on the corrected
+contract `runs/reward_audit/20261201T005344Z/`; tracer bitwise EQUAL at
+360.8 steps/s), the LR re-tune chose 3e-4 by the clear-winner rule
+(the ranking moved back from 04-12's 1e-4), and the escalated run
+`runs/train/20261201T182338Z` (reload-proven bitwise EQUAL, TRAIN
+PASSED mode=run at 362.5 steps/s, 15,155 episodes, last-100 −1.894,
+in-training success 0.02–0.05) scored **0/25 deterministic (stochastic
+1/25 spawn-majority — spawn 23; four individual successes)** against
+the HELD 18/25 bar (`runs/eval/20261201T205837Z/results.json`,
+gate_echo 18, 150 records) — per the recorded miss discipline NO retry
+was spent; a miss returns to the user, never to unrecorded compute.
+The strategy read-out (`runs/investigation-04-enforce.md` R4.3): the
+budget moved the reach, not the bar — deterministic grasp is now
+75/75 across ALL 25 spawns, the deterministic lift reach WIDENED to 7
+spawns {2, 8, 9, 13, 14, 18, 24} (04-12: {10, 11}), stochastic lift
+reached 22 spawns with 4 places (the first spawn-majority of the
+enforcement rounds) — but deterministic place is still 0/75 with zero
+terminations in 225 enforcement-contract episodes. The audit is
+dual-gate green with zero audited successes
+(`runs/policy_audit/20261201T205846Z/`: accounting true AND alarm
+false — vacuously; spawns 18/24 reach the lift rung in the rendered
+set). One residual the round exposed (decision data, R4.3): the
+spawn-24 stochastic success is a GRASP-FREE lift-and-place under a1's
+letter (18 steps, stage_grasp false — the lift flag latches on cube z
+alone; the place gate conjoins lift, never grasp). The bundle
+`runs/train/20261201T182338Z` is decision data, NEVER a reference
+point; NO accepted baseline exists; the next decision lives in
+`runs/investigation-04-enforce.md` §6/R3.6/R4.6.
+
 ## The baseline bundle
 
 - **Bundle:** `runs/train/20261027T000117Z` (the 3M D-03 retry run —
@@ -319,4 +358,9 @@ no retry, stop-and-investigate) -> 04-12 carry-bridging term (CARRY_W
 0.225 / scale 0.15, the second reward re-opening by user decision),
 0/25 deterministic + 0/25 stochastic spawn-majority with the first two
 full-ladder stochastic successes +9.3/+9.5 (MISS — flat on the primary
-bar, no retry, stop-and-investigate; G-04-1 OPEN).*
+bar, no retry, stop-and-investigate; G-04-1 OPEN) -> 04-13 CR-01 fix
+(the carry gate on the flags per the user's fix-first rider) + the
+escalated single 3M run, 0/25 deterministic + 1/25 stochastic
+spawn-majority with 4 individual successes, deterministic lift reach
+widened to 7 spawns (MISS — flat on the primary bar, no retry per the
+recorded discipline, stop-and-investigate; G-04-1 OPEN).*
